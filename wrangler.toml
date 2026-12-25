@@ -14,4 +14,4 @@ pages_build_output_dir = "public"
 [[d1_databases]]
 binding = "DB"
 database_name = "satisfactory"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "49e708a7-95b0-4bb8-a17e-22d8339eebbe"
