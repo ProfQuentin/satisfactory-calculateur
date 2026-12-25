@@ -1102,6 +1102,11 @@
       if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
     targetBtn.addEventListener('click', applyTarget);
+    targetIn.addEventListener('focus', function () {
+      setTimeout(function () {
+        targetBtn.scrollIntoView({ block: 'nearest' });
+      }, 60);
+    });
     targetIn.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); applyTarget(); }
     });
@@ -1159,10 +1164,11 @@
     slider.addEventListener('input', function () { applyNodeClock(slider.value, false); });
     refreshMeta(current);
     pop.hidden = false;
+    pop.scrollTop = 0;
     /* Position près du clic, bornée à l'écran (mobile : feuille du bas en CSS). */
     var w = pop.offsetWidth || 320, hh = pop.offsetHeight || 240;
-    pop.style.left = Math.max(12, Math.min(clientX + 14, window.innerWidth - w - 12)) + 'px';
-    pop.style.top = Math.max(12, Math.min(clientY + 14, window.innerHeight - hh - 12)) + 'px';
+    pop.style.left = Math.max(8, Math.min(clientX + 14, window.innerWidth - w - 8)) + 'px';
+    pop.style.top = Math.max(8, Math.min(clientY + 14, window.innerHeight - hh - 8)) + 'px';
   }
 
   /* Coût de construction : machines/extracteurs du plan (arrondis au
@@ -1361,9 +1367,7 @@
         tr.appendChild(tdItem);
         tr.appendChild(h('td', null, n.rate != null ? fmt(n.rate) + ' ' + t('perMin') : '—'));
         tr.appendChild(h('td', null, n.machines != null && n.machines > 0
-          ? fmt(n.machines) + (n.machinesRounded != null && Math.abs(n.machinesRounded - n.machines) > 0.001
-              ? ' (' + fmt(n.machinesRounded, 0) + ')' : '')
-            + (n.machineName ? ' × ' + n.machineName : '')
+          ? window.Diagram.machineLabel(n, diagramCtx())
             + (n.clockPercent != null && n.clockPercent > 100
               ? ' · ⚡' + fmt(n.clockPercent, 0) + ' %' +
                 (n.clockCustom ? ' (' + t('boostCustom') + ')' : '') : '')

@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link id="app-css" rel="stylesheet" href="css/app.css?v=20261225j">
+<link id="app-css" rel="stylesheet" href="css/app.css?v=20261225k">
 </head>
 <body>
 
@@ -319,7 +319,7 @@
 <script>
 (function () {
   'use strict';
-  var V = '20261225j';
+  var V = '20261225k';
   var FILES = [
     'js/data-items.js', 'js/data-recipes.js', 'js/data-alt.js',
     'js/data-world.js', 'js/data-map.js', 'js/data-guide.js',
@@ -357,6 +357,7 @@
           i18n.t('assistantTitle') === 'assistantTitle' ||
           i18n.t('fullscreen') === 'fullscreen' ||
           i18n.t('machinesBuildUsage') === 'machinesBuildUsage' ||
+          i18n.t('machinesToBuildShort') === 'machinesToBuildShort' ||
           typeof i18n.cleanNum !== 'function') return false;
       var eng = window.SAT_ENGINE;
       if (!eng || typeof eng.calculateInverse !== 'function' ||

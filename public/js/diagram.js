@@ -67,6 +67,27 @@
     return w > TEXT_W ? Math.max(9.5, base * TEXT_W / w) : base;
   }
 
+
+  /* Nombre EXACT de machines en premier, comme Satisfactory Modeler
+     (préférence de Quentin) : « 0,38 × Foreuse Mk.3 ». Quand le nombre à
+     construire (arrondi supérieur) diffère, on l'ajoute entre parenthèses
+     pour faire le lien avec le panneau boost (« 1 machine à construire,
+     utilisation 38 % ») : « 0,38 × Foreuse Mk.3 (1 à construire) ».
+     Nombre entier plein : aucune parenthèse parasite. */
+  function machineLabel(n, ctx) {
+    if (!n || n.machines == null || !(n.machines > 0)) return '';
+    var built = n.machinesRounded != null && n.machinesRounded > 0
+      ? Math.ceil(n.machinesRounded - 1e-9)
+      : Math.ceil(n.machines - 1e-9);
+    if (!(built > 0)) built = 1;
+    var buildTxt = Math.abs(built - n.machines) > 0.005
+      ? ' (' + ctx.t('machinesToBuildShort', { n: ctx.fmt(built, 0) }) + ')'
+      : '';
+    if (n.machineName)
+      return ctx.fmt(n.machines) + ' × ' + n.machineName + buildTxt;
+    return ctx.t('machinesCount', { n: ctx.fmt(n.machines) }) + buildTxt;
+  }
+
   function normalize(result, ctx) {
     var rawNodes = (result && result.nodes) || [];
     var rawEdges = (result && result.edges) || [];
@@ -685,8 +706,7 @@
       var title = el('title', null, grp);
       title.textContent = n.name +
         (n.rate != null ? ' — ' + ctx.fmt(n.rate) + ' ' + ctx.t('perMin') : '') +
-        (n.machines != null && n.machines > 0 && n.machineName
-          ? ' · ' + ctx.fmt(n.machines) + ' × ' + n.machineName : '') +
+        (machineLabel(n, ctx) ? ' · ' + machineLabel(n, ctx) : '') +
         (n.power != null && n.power > 0 ? ' · ' + ctx.fmt(n.power) + ' ' + ctx.t('mw') : '');
       el('rect', { x: 0, y: 0, width: BOX_W, height: BOX_H, rx: 8 }, grp);
       var icon = ctx.iconOf(n.item);
@@ -704,7 +724,8 @@
       var subY = wrapped.lines.length > 1 ? 58 : 50;
       /* Lisibilité : le débit seul sur sa ligne (avec le rôle du bloc),
          puis le nombre de machines COLLÉ au nom de la machine, puissance
-         ensuite : « 480 /min » / « 16 × Haut fourneau · 64 MW ». */
+         ensuite : « 480 /min » / « 16 × Haut fourneau · 64 MW » (arrondi supérieur +
+         nombre à construire si différent : « 0,38 × Foreuse Mk.3 (1 à construire) »). */
       var sub = [];
       if (n.rate != null) sub.push(ctx.fmt(n.rate) + ' ' + ctx.t('perMin'));
       if (n.isRaw) sub.push(ctx.t('rawMaterial'));
@@ -713,10 +734,8 @@
       var subEl = txt(grp, TEXT_X, subY, subStr, 'diagram-node-sub');
       subEl.setAttribute('font-size', fitSize(subStr, 12, '400'));
       var foot = [];
-      if (n.machines != null && n.machines > 0 && n.machineName)
-        foot.push(ctx.fmt(n.machines) + ' × ' + n.machineName);
-      else if (n.machines != null && n.machines > 0)
-        foot.push(ctx.t('machinesCount', { n: ctx.fmt(n.machines) }));
+      var machinesTxt = machineLabel(n, ctx);
+      if (machinesTxt) foot.push(machinesTxt);
       else if (n.machineName) foot.push(n.machineName);
       if (n.power != null && n.power > 0) foot.push(ctx.fmt(n.power) + ' ' + ctx.t('mw'));
       if (n.powerShards != null && n.powerShards > 0) foot.push('◆ ' + ctx.fmt(n.powerShards, 0));
@@ -1035,7 +1054,7 @@
     txt(grp, 31, BOX_H / 2 + 5, initials(name), 'diagram-initials', 'middle');
   }
 
-  window.Diagram = { render: render, normalize: normalize,
+  window.Diagram = { render: render, normalize: normalize, machineLabel: machineLabel,
     _export: { slugify: slugify, exportFilename: exportFilename, exportScale: exportScale,
                blueprintSvg: blueprintSvg, serializeSvgNode: serializeSvgNode } };
 })();
