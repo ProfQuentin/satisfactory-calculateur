@@ -204,13 +204,70 @@
   }
 
   /* ================= État ================= */
-  var state = { tier: null, altUnlocked: [], achievements: { pc: {}, ps5: {} }, collectibles: {}, collected: {} };
+  var state = { tier: null, altUnlocked: [], achievements: { pc: {}, ps5: {} }, collectibles: {}, collected: {}, settings: null };
   var plans = [{ itemId: null, rate: 60 }];
   var options = { minerMk: 3, purity: 'normal', beltMk: 5, pipeMk: 2, recipeChoices: {},
     overclockExtractors: 100, overclockMachines: 100 };
   var diagramPositions = {}; /* blocs du schéma déplacés à la main, par itemId */
   var user = null, lastResult = null, currentView = 'calc', currentTab = 'schema', achPlatform = 'pc';
   var MAX_PLANS = 8;
+
+  /* ===== Réglages avancés sauvegardés + suivi de progression =====
+     Sauvegarde dès changement : état du compte (synchronisé Mac/téléphone,
+     même mécanisme que progression/succès) + navigateur pour les invités.
+     « Suivre ma progression » (coché par défaut) : foreuse/convoyeur/tuyau
+     = maximum débloqué au palier choisi (palier 6 -> Mk.2/Mk.4/Mk.2).
+     Modification manuelle d'un de ces trois réglages = suivi désactivé,
+     choix sauvegardé et jamais écrasé par l'auto. Charger un plan
+     sauvegardé ne touche pas aux réglages par défaut (aucun événement
+     de changement n'est émis, saveSettings n'est pas appelé). */
+  var SETTINGS = window.SAT_SETTINGS || null;
+  var SETTINGS_KEY = 'sat-settings';
+  function snapshotSettings() {
+    return {
+      minerMk: options.minerMk, beltMk: options.beltMk, pipeMk: options.pipeMk,
+      purity: options.purity,
+      overclockExtractors: options.overclockExtractors,
+      overclockMachines: options.overclockMachines,
+      followProgress: state.settings ? state.settings.followProgress !== false : true
+    };
+  }
+  function applySettingsToOptions(s) {
+    if (!s) return;
+    options.minerMk = s.minerMk; options.beltMk = s.beltMk; options.pipeMk = s.pipeMk;
+    options.purity = s.purity;
+    options.overclockExtractors = s.overclockExtractors;
+    options.overclockMachines = s.overclockMachines;
+    var box = $('#opt-follow-progress');
+    if (box) box.checked = s.followProgress !== false;
+    if ($('#opt-miner')) syncOptionInputs();
+  }
+  function saveSettings() {
+    state.settings = snapshotSettings();
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (e) { /* ignore */ }
+    stateChanged(); /* synchronise le compte si connecté (débounce 800 ms) */
+  }
+  function loadLocalSettings() {
+    if (!SETTINGS) return;
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch (e) { /* ignore */ }
+    var s = SETTINGS.sanitizeSettings(raw);
+    if (s) { state.settings = s; applySettingsToOptions(s); }
+  }
+  /* Recalcule le maximum du palier si le suivi est actif.
+     Retourne true si un réglage a changé. */
+  function applyAutoTier() {
+    if (!SETTINGS) return false;
+    var current = state.settings || snapshotSettings();
+    if (current.followProgress === false) return false;
+    var next = SETTINGS.applyTierDefaults(current, state.tier);
+    if (!next) return false;
+    var changed = next.minerMk !== options.minerMk || next.beltMk !== options.beltMk
+      || next.pipeMk !== options.pipeMk;
+    state.settings = next;
+    applySettingsToOptions(next);
+    return changed;
+  }
 
   function applyState(s) {
     if (!s || typeof s !== 'object') return;
@@ -226,6 +283,19 @@
         var v = parseInt(s.collectibles[k], 10);
         if (!isNaN(v)) state.collectibles[k] = v;
       });
+    }
+    if (SETTINGS && s.settings) {
+      var savedSettings = SETTINGS.sanitizeSettings(s.settings);
+      if (savedSettings) {
+        /* Le compte prime sur le navigateur ; si le suivi est actif, le
+           maximum est recalculé pour le palier du compte. */
+        state.settings = SETTINGS.applyTierDefaults(savedSettings, state.tier);
+        applySettingsToOptions(state.settings);
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (e) { /* ignore */ }
+      }
+    } else if (!state.settings) {
+      /* Ancien état sans réglages : maximum du palier en attendant un choix. */
+      applyAutoTier();
     }
     if (Array.isArray(s.achievements)) {
       state.achievements = { pc: {}, ps5: {} };
@@ -525,12 +595,16 @@
      signalée, jamais inventée. */
   function buildCostData() {
     var totals = {}, unknown = [], hasWell = false;
-    if (!lastResult) return { items: [], unknown: unknown, hasWell: false };
+    /* Object.create(null) : la machine « constructor » entrerait sinon en
+       collision avec Object.constructor et le compteur deviendrait du texte. */
+    var machineCounts = Object.create(null);
+    if (!lastResult) return { items: [], machines: [], unknown: unknown, hasWell: false };
     (lastResult.nodes || []).forEach(function (n) {
       var count = n.machinesRounded != null ? n.machinesRounded
         : Math.ceil((n.machines || 0) - 1e-9);
       if (!(count > 0)) return;
       var machineId = n.machine || n.machineId || null;
+      if (machineId) machineCounts[machineId] = (machineCounts[machineId] || 0) + count;
       if (machineId === 'resource-well-extractor') hasWell = true;
       var cost = machineId && BUILD_COSTS[machineId];
       if (!cost) {
@@ -547,7 +621,15 @@
     var items = Object.keys(totals).map(function (itemId) {
       return { itemId: itemId, name: itemName(itemId), amount: totals[itemId], icon: iconOf(itemId) };
     }).sort(function (a, b) { return b.amount - a.amount || String(a.name).localeCompare(String(b.name)); });
-    return { items: items, unknown: unknown, hasWell: hasWell };
+    /* Récap des machines à construire : sans lui, la liste de matériaux
+       semble sortie de nulle part (ex. une seule foreuse Mk.3 explique à
+       elle seule superordinateurs, cadres fusionnés et turbomoteurs). */
+    var machines = Object.keys(machineCounts).map(function (machineId) {
+      return { machineId: machineId, name: machineNameOf(machineId),
+        count: machineCounts[machineId],
+        icon: MACHINES[machineId] ? MACHINES[machineId].icon : null };
+    }).sort(function (a, b) { return b.count - a.count || String(a.name).localeCompare(String(b.name)); });
+    return { items: items, machines: machines, unknown: unknown, hasWell: hasWell };
   }
   function buildCostNotes(cost) {
     var notes = [t('buildCostNote')];
@@ -560,6 +642,22 @@
     if (!cost.items.length && !cost.unknown.length) return;
     var section = h('section', 'build-cost');
     section.appendChild(h('h3', 'sub-title', '🏗 ' + t('buildCost')));
+    if (cost.machines && cost.machines.length) {
+      section.appendChild(h('p', 'build-cost-sublabel', '⚙ ' + t('machinesToBuild')));
+      var mChips = h('div', 'build-cost-chips');
+      cost.machines.forEach(function (m) {
+        var chip = h('span', 'build-cost-chip build-cost-chip-machine');
+        if (m.icon) {
+          var img = document.createElement('img');
+          img.src = m.icon; img.alt = ''; img.loading = 'lazy'; img.className = 'icon-sm-img';
+          chip.appendChild(img);
+        }
+        chip.appendChild(h('span', null, m.name + ' × ' + fmt(m.count, 0)));
+        mChips.appendChild(chip);
+      });
+      section.appendChild(mChips);
+      section.appendChild(h('p', 'build-cost-sublabel', '🧱 ' + t('buildMaterials')));
+    }
     var chips = h('div', 'build-cost-chips');
     cost.items.forEach(function (it) {
       var chip = h('span', 'build-cost-chip');
@@ -932,6 +1030,9 @@
   }
   function setTier(n) {
     state.tier = n;
+    /* Suivi de progression : les réglages auto passent au maximum du
+       nouveau palier, sauf choix manuel sauvegardé. */
+    if (applyAutoTier()) saveSettings();
     stateChanged(); renderProgress(); renderPlans(); recalc();
   }
   function exportCode() {
@@ -1277,10 +1378,14 @@
         : Object.keys((s && s.achievements) || {}).length;
       var collCount = Array.isArray(s && s.collectibles) ? s.collectibles.length
         : Object.keys((s && s.collectibles) || {}).length;
-      if (s && ((s.tier != null && s.tier > 0) || (s.altUnlocked || []).length || collCount || achCount)) {
+      if (s && (s.tier != null || s.settings || (s.altUnlocked || []).length || collCount || achCount)) {
+        var serverHadSettings = !!(SETTINGS && SETTINGS.sanitizeSettings(s.settings));
         applyState(s);
         renderAll();
         toast(t('stateSynced'));
+        /* Compte sans réglages mais choix déjà fait sur cet appareil :
+           on le pousse pour le retrouver sur les autres appareils. */
+        if (!serverHadSettings && state.settings) stateChanged();
       } else {
         /* compte neuf : on pousse l'état local courant */
         return api('/api/state', { method: 'PUT', body: state }).catch(function () { /* ignore */ });
@@ -1310,6 +1415,8 @@
     });
   }
   function syncOptionInputs() {
+    var box = $('#opt-follow-progress');
+    if (box) box.checked = !state.settings || state.settings.followProgress !== false;
     $('#opt-miner').value = String(options.minerMk);
     $('#opt-purity').value = options.purity;
     $('#opt-belt').value = String(options.beltMk);
@@ -1597,6 +1704,7 @@
   /* ================= Initialisation ================= */
   function init() {
     loadData();
+    loadLocalSettings(); /* réglages sauvegardés, avant le premier calcul */
     window.I18N.setLang(window.I18N.detect());
     /* objet par défaut : plaque de fer si présente, sinon premier objet sélectionnable */
     var first = ITEM_BY_ID['iron-plate'] || ITEMS.filter(function (it) { return it.selectable; })[0] || ITEMS[0];
@@ -1669,8 +1777,24 @@
      ['#opt-purity', 'purity', false]].forEach(function (cfg) {
       $(cfg[0]).addEventListener('change', function (ev) {
         options[cfg[1]] = cfg[2] ? parseInt(ev.target.value, 10) : ev.target.value;
+        /* Choix manuel foreuse/convoyeur/tuyau : le suivi de progression
+           se désactive, ce choix prime et est sauvegardé. */
+        if (cfg[1] !== 'purity') {
+          if (!state.settings) state.settings = snapshotSettings();
+          state.settings.followProgress = false;
+          var box = $('#opt-follow-progress');
+          if (box) box.checked = false;
+        }
+        saveSettings();
         recalc();
       });
+    });
+    $('#opt-follow-progress').addEventListener('change', function (ev) {
+      if (!state.settings) state.settings = snapshotSettings();
+      state.settings.followProgress = !!ev.target.checked;
+      if (ev.target.checked) applyAutoTier(); /* retour immédiat au maximum du palier */
+      saveSettings();
+      recalc();
     });
     /* Boost / surcadence : curseurs + boutons rapides */
     [['#opt-oc-extractors', 'overclockExtractors'],
@@ -1678,6 +1802,7 @@
       $(cfg[0]).addEventListener('input', function (ev) {
         options[cfg[1]] = clampClock(ev.target.value);
         syncOverclockUI();
+        saveSettings();
         recalcSoon();
       });
     });
@@ -1685,10 +1810,11 @@
       btn.addEventListener('click', function () {
         options[btn.dataset.oc] = clampClock(btn.dataset.value);
         syncOverclockUI();
+        saveSettings();
         recalc();
       });
     });
-    syncOverclockUI();
+    syncOptionInputs();
     $$('#view-calc .tab').forEach(function (tab) {
       tab.addEventListener('click', function () {
         currentTab = tab.dataset.tab;

@@ -316,23 +316,32 @@
     var headerH = Math.max(40 + titleLines.length * 34 + (o.subtitle ? 30 : 8), logoSize ? logoSize + 24 : 0);
     var diagramY = 28 + headerH + 26;
     var diagramH = Math.ceil(o.bounds.height);
-    /* Cartouche coût de construction : puces icône + quantité, en rangées. */
-    var chips = [], chipRows = [], row = [], rowW = 0;
-    (o.costItems || []).forEach(function (it) {
-      var label = '× ' + it.amountText + '  ' + it.name;
-      var w = Math.ceil(textWidth(label, '600 15px system-ui, sans-serif')) + 56;
-      if (row.length && rowW + 10 + w > innerW) { chipRows.push(row); row = []; rowW = 0; }
-      var chip = { label: label, icon: it.icon || null, w: w, x: rowW ? rowW + 10 : 0 };
-      row.push(chip); chips.push(chip); rowW = chip.x + w;
-    });
-    if (row.length) chipRows.push(row);
+    /* Cartouche coût de construction : d'abord les machines à construire,
+       puis les matériaux à prévoir, en puces icône + quantité par rangées.
+       Sans le récap machines, les matériaux semblent sortir de nulle part
+       (une seule foreuse Mk.3 = superordinateurs, cadres fusionnés…). */
+    function chipRowsOf(list) {
+      var rows = [], row = [], rowW = 0;
+      (list || []).forEach(function (it) {
+        var label = '× ' + it.amountText + '  ' + it.name;
+        var w = Math.ceil(textWidth(label, '600 15px system-ui, sans-serif')) + 56;
+        if (row.length && rowW + 10 + w > innerW) { rows.push(row); row = []; rowW = 0; }
+        var chip = { label: label, icon: it.icon || null, w: w, x: rowW ? rowW + 10 : 0 };
+        row.push(chip); rowW = chip.x + w;
+      });
+      if (row.length) rows.push(row);
+      return rows;
+    }
+    var machineRows = chipRowsOf(o.machineItems);
+    var chipRows = chipRowsOf(o.costItems);
     var noteLines = [];
     (o.costNotes || []).forEach(function (note) {
       wrapLines(note, '13px system-ui, sans-serif', innerW - 8)
         .forEach(function (l) { noteLines.push(l); });
     });
-    var costH = chipRows.length
-      ? 44 + chipRows.length * 48 + noteLines.length * 19 + 14 : 0;
+    var costH = (chipRows.length || machineRows.length)
+      ? 44 + (machineRows.length ? 30 + machineRows.length * 48 + 30 : 0)
+        + chipRows.length * 48 + noteLines.length * 19 + 14 : 0;
     var costY = diagramY + diagramH + 22;
     var footerY = costY + costH + 18;
     var height = footerY + 46;
@@ -390,27 +399,40 @@
         escXml(o.subtitle) + '</text>';
     /* Schéma. */
     s += '<g transform="translate(' + dx + ',' + dy + ')">' + (o.worldInner || '') + '</g>';
-    /* Coût de construction. */
-    if (chipRows.length) {
+    /* Coût de construction : machines à construire, puis matériaux. */
+    if (chipRows.length || machineRows.length) {
       s += '<rect x="28" y="' + costY + '" width="' + (width - 56) + '" height="' + costH +
         '" fill="rgba(10,35,70,.35)" stroke="rgba(255,255,255,.85)" stroke-width="1.6"/>';
       s += '<text x="54" y="' + (costY + 32) + '" fill="#ffffff" font-size="18" font-weight="700" letter-spacing="1">' +
         escXml(o.costTitle || '') + '</text>';
-      chipRows.forEach(function (r, ri) {
-        var y = costY + 46 + ri * 48;
-        r.forEach(function (chip) {
-          var x = PADX + chip.x;
-          s += '<rect x="' + x + '" y="' + y + '" width="' + chip.w + '" height="38" rx="6" ' +
-            'fill="rgba(255,255,255,.10)" stroke="rgba(255,255,255,.8)" stroke-width="1.2"/>';
-          if (chip.icon)
-            s += '<image x="' + (x + 7) + '" y="' + (y + 5) + '" width="28" height="28" href="' +
-              escXml(chip.icon) + '" preserveAspectRatio="xMidYMid meet"/>';
-          s += '<text x="' + (x + 42) + '" y="' + (y + 25) + '" fill="#ffffff" font-size="15" font-weight="600">' +
-            escXml(chip.label) + '</text>';
+      var cy = costY + 46;
+      function drawChipRows(rows, accent) {
+        rows.forEach(function (r) {
+          r.forEach(function (chip) {
+            var x = PADX + chip.x;
+            s += '<rect x="' + x + '" y="' + cy + '" width="' + chip.w + '" height="38" rx="6" ' +
+              'fill="rgba(255,255,255,.10)" stroke="' + (accent ? '#fa9549' : 'rgba(255,255,255,.8)') + '" stroke-width="1.2"/>';
+            if (chip.icon)
+              s += '<image x="' + (x + 7) + '" y="' + (cy + 5) + '" width="28" height="28" href="' +
+                escXml(chip.icon) + '" preserveAspectRatio="xMidYMid meet"/>';
+            s += '<text x="' + (x + 42) + '" y="' + (cy + 25) + '" fill="#ffffff" font-size="15" font-weight="600">' +
+              escXml(chip.label) + '</text>';
+          });
+          cy += 48;
         });
-      });
+      }
+      if (machineRows.length) {
+        s += '<text x="54" y="' + (cy + 16) + '" fill="#ffd9ae" font-size="14" font-weight="700" letter-spacing="1">' +
+          escXml(o.machinesTitle || '') + '</text>';
+        cy += 30;
+        drawChipRows(machineRows, true);
+        s += '<text x="54" y="' + (cy + 16) + '" fill="#ffd9ae" font-size="14" font-weight="700" letter-spacing="1">' +
+          escXml(o.materialsTitle || '') + '</text>';
+        cy += 30;
+      }
+      drawChipRows(chipRows, false);
       noteLines.forEach(function (line, i) {
-        s += '<text x="54" y="' + (costY + 46 + chipRows.length * 48 + 16 + i * 19) +
+        s += '<text x="54" y="' + (cy + 16 + i * 19) +
           '" fill="rgba(255,255,255,.78)" font-size="13">' + escXml(line) + '</text>';
       });
     }
@@ -815,6 +837,7 @@
       var hrefs = {};
       g.nodes.forEach(function (n) { var ic = ctx.iconOf(n.item); if (ic) hrefs[ic] = true; });
       (cost.items || []).forEach(function (it) { if (it.icon) hrefs[it.icon] = true; });
+      (cost.machines || []).forEach(function (m) { if (m.icon) hrefs[m.icon] = true; });
       hrefs['img/logo-sc.png'] = true;
       if (btn) btn.disabled = true;
       Promise.all(Object.keys(hrefs).map(function (href) {
@@ -835,6 +858,12 @@
           planLabel: ctx.t('factoryPlan'),
           dateLabel: new Date().toLocaleDateString(),
           costTitle: ctx.t('buildCost'),
+          machinesTitle: ctx.t('machinesToBuild'),
+          materialsTitle: ctx.t('buildMaterials'),
+          machineItems: (cost.machines || []).map(function (m) {
+            return { name: m.name, amountText: ctx.fmt(m.count, 0),
+                     icon: m.icon ? iconData[m.icon] : null };
+          }),
           costItems: (cost.items || []).map(function (it) {
             return { name: it.name, amountText: ctx.fmt(it.amount, 0),
                      icon: it.icon ? iconData[it.icon] : null };

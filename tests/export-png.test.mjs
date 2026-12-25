@@ -236,4 +236,70 @@ test('grosse usine: le cartouche coût grandit sans écraser schéma ni pied de 
   assert.ok(X.exportScale(built.width, built.height) >= 1, 'échelle lisible');
 });
 
+
+test('cas Quentin: plaques + vis + plaques renforcées, la Mk.3 explique les matériaux de fin de jeu', () => {
+  /* Quentin trouvait illogique de voir cadres fusionnés, superordinateurs
+     et turbomoteurs pour une petite usine fer. Cause : la foreuse par
+     défaut du site est la Mk.3, dont le coût de construction dans le jeu
+     contient exactement ces matériaux. Le calcul est juste ; l'UI affiche
+     désormais le récap des machines pour le rendre évident. */
+  const plans = [
+    { item: 'iron-plate', rate: 10 },
+    { item: 'screws', rate: 10 },
+    { item: 'reinforced-iron-plate', rate: 10 }
+  ];
+  function machinesAndCost(drillMk) {
+    const r = calculate(plans, { drillMk });
+    const machines = Object.create(null), totals = Object.create(null);
+    for (const n of r.nodes) {
+      if (!n.machine || !(n.machinesRounded > 0)) continue;
+      machines[n.machine] = (machines[n.machine] || 0) + n.machinesRounded;
+      for (const [itemId, amount] of Object.entries(SAT_BUILD_COSTS[n.machine]))
+        totals[itemId] = (totals[itemId] || 0) + amount * n.machinesRounded;
+    }
+    return { machines, totals };
+  }
+  const mk3 = machinesAndCost(3); /* défaut actuel du site */
+  assert.deepEqual(mk3.machines,
+    { constructor: 11, assembler: 2, smelter: 5, 'miner-mk3': 1 });
+  assert.equal(mk3.totals['fused-modular-frame'], 10);  /* 1 seule foreuse Mk.3 */
+  assert.equal(mk3.totals['supercomputer'], 5);
+  assert.equal(mk3.totals['turbo-motor'], 3);
+  assert.equal(mk3.totals['portable-miner'], 3);
+  assert.equal(mk3.totals['cable'], 108);
+  const mk1 = machinesAndCost(1);
+  assert.equal(mk1.machines['miner-mk1'], 3);
+  assert.ok(!mk1.totals['fused-modular-frame'] && !mk1.totals['supercomputer']
+    && !mk1.totals['turbo-motor'], 'en Mk.1, aucun matériau de fin de jeu');
+});
+
+test('SVG blueprint: récap machines au-dessus des matériaux', () => {
+  const built = X.blueprintSvg({
+    worldInner: '<g class="diagram-nodes"></g>',
+    bounds: { x: 0, y: 0, width: 1200, height: 400 },
+    titleLines: ['Plaque de fer — 10 /min'],
+    subtitle: 'Puissance totale : 101 MW',
+    planLabel: 'PLAN D’USINE', dateLabel: '25/12/2026',
+    logo: 'data:image/png;base64,LOGO',
+    costTitle: 'Coût de construction — matériaux à prévoir',
+    machinesTitle: 'Machines à construire',
+    materialsTitle: 'Matériaux à prévoir',
+    machineItems: [
+      { name: 'Constructeur', amountText: '11', icon: null },
+      { name: 'Foreuse Mk.3', amountText: '1', icon: null }
+    ],
+    costItems: [{ name: 'Superordinateur', amountText: '5', icon: null }],
+    costNotes: ['Convoyeurs et tuyaux non comptés.'],
+    siteAddress: 'satisfactory-calculateur.pages.dev'
+  });
+  const svg = built.svg;
+  const yMachines = svg.indexOf('Machines à construire');
+  const yForeuse = svg.indexOf('Foreuse Mk.3');
+  const yMateriaux = svg.indexOf('Matériaux à prévoir');
+  const ySuper = svg.indexOf('Superordinateur');
+  assert.ok(yMachines > 0 && yForeuse > yMachines, 'machines listées');
+  assert.ok(yMateriaux > yForeuse && ySuper > yMateriaux, 'matériaux après les machines');
+  assert.ok(svg.includes('× 11') && svg.includes('Constructeur'), 'puce machine');
+});
+
 console.log(`\n${passed} tests export PNG OK`);

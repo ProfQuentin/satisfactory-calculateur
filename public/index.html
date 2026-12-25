@@ -96,6 +96,11 @@
 
     <details id="advanced" class="panel">
       <summary data-i18n="advancedSettings">Réglages avancés</summary>
+      <label class="follow-progress">
+        <input type="checkbox" id="opt-follow-progress" checked>
+        <span data-i18n="followProgress">Suivre ma progression (maximum débloqué à mon palier)</span>
+      </label>
+      <p class="hint settings-note" data-i18n="settingsSavedNote">Vos réglages sont sauvegardés automatiquement (compte si connecté, sinon ce navigateur).</p>
       <div class="advanced-grid">
         <label><span data-i18n="minerMk">Foreuse</span>
           <select id="opt-miner"><option value="1">Mk.1</option><option value="2">Mk.2</option><option value="3" selected>Mk.3</option></select>
@@ -262,6 +267,7 @@
 <script src="js/data-map.js"></script>
 <script src="js/data-guide.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/settings.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/diagram.js"></script>
 <script src="js/map.js"></script>
