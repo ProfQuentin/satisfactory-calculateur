@@ -1837,7 +1837,7 @@
 
 
   /* ================= Avis des joueurs ================= */
-  var reviewsData = null, reviewsLoaded = false, reviewDraftRating = 0;
+  var reviewsData = null, reviewsLoaded = false, reviewDraftRating = 0, reviewDraftComment = null;
   function starsEl(rating, cls) {
     /* Étoiles avec remplissage partiel (demi-étoiles pour la moyenne). */
     var wrap = h('span', 'stars ' + (cls || ''));
@@ -1845,6 +1845,14 @@
     wrap.setAttribute('aria-label', t('starsLabel', { n: rating }));
     var bg = h('span', 'stars-bg', '★★★★★');
     var fg = h('span', 'stars-fg', '★★★★★');
+    /* Styles critiques en ligne : même avec un vieux CSS en cache navigateur,
+       les étoiles restent superposées (5 visibles, jamais 10). */
+    wrap.style.position = 'relative'; wrap.style.display = 'inline-block';
+    wrap.style.lineHeight = '1'; wrap.style.letterSpacing = '.12em'; wrap.style.whiteSpace = 'nowrap';
+    bg.style.color = 'rgba(255,255,255,.22)';
+    fg.style.position = 'absolute'; fg.style.top = '0';
+    fg.style[document.documentElement.dir === 'rtl' ? 'right' : 'left'] = '0';
+    fg.style.overflow = 'hidden'; fg.style.whiteSpace = 'nowrap'; fg.style.color = '#ffb340';
     fg.style.width = Math.max(0, Math.min(100, rating / 5 * 100)) + '%';
     wrap.appendChild(bg); wrap.appendChild(fg);
     return wrap;
@@ -1924,15 +1932,28 @@
         var b = h('button', 'review-star-btn' + (star <= reviewDraftRating ? ' is-on' : ''), '★');
         b.type = 'button';
         b.setAttribute('aria-label', t('starsLabel', { n: star }));
-        b.addEventListener('click', function () { reviewDraftRating = star; paintReviews(); });
+        b.addEventListener('click', function () {
+          var ta = form.querySelector('textarea');
+          if (ta) reviewDraftComment = ta.value;
+          reviewDraftRating = star; paintReviews();
+        });
+        b.addEventListener('mouseenter', function () {
+          pickStars.querySelectorAll('.review-star-btn').forEach(function (x, i) {
+            x.classList.toggle('is-hover', i < star);
+          });
+        });
         pickStars.appendChild(b);
+      });
+      pickStars.addEventListener('mouseleave', function () {
+        pickStars.querySelectorAll('.is-hover').forEach(function (x) { x.classList.remove('is-hover'); });
       });
       pick.appendChild(pickStars);
       form.appendChild(pick);
       var area = document.createElement('textarea');
       area.rows = 3; area.maxLength = 500;
       area.placeholder = t('reviewCommentPh');
-      area.value = data.mine ? (data.mine.comment || '') : '';
+      area.value = reviewDraftComment != null ? reviewDraftComment : (data.mine ? (data.mine.comment || '') : '');
+      area.addEventListener('input', function () { reviewDraftComment = area.value; });
       form.appendChild(area);
       var msg = h('p', 'msg'); msg.setAttribute('role', 'status');
       var row = h('div', 'btn-row');
@@ -1941,7 +1962,7 @@
         if (!reviewDraftRating) { msg.textContent = t('reviewPickStars'); return; }
         submit.disabled = true;
         api('/api/reviews', { method: data.mine ? 'PUT' : 'POST', body: { rating: reviewDraftRating, comment: area.value } })
-          .then(function () { toast(t('reviewSaved')); renderReviews(false); })
+          .then(function () { reviewDraftComment = null; toast(t('reviewSaved')); renderReviews(false); })
           .catch(function (err) { submit.disabled = false; msg.textContent = errorText(err); });
       });
       row.appendChild(submit);
@@ -1949,7 +1970,7 @@
         var del = h('button', 'btn btn-ghost', t('deleteReview'));
         del.addEventListener('click', function () {
           api('/api/reviews', { method: 'DELETE', body: {} })
-            .then(function () { reviewDraftRating = 0; toast(t('reviewDeleted')); renderReviews(false); })
+            .then(function () { reviewDraftRating = 0; reviewDraftComment = null; toast(t('reviewDeleted')); renderReviews(false); })
             .catch(function (err) { msg.textContent = errorText(err); });
         });
         row.appendChild(del);
@@ -1976,8 +1997,8 @@
       }
       var who = h('div', 'review-who');
       var nameLine = h('div', 'review-name', rev.username);
-      if (rev.mine) nameLine.appendChild(h('span', 'review-badge', t('reviewMine')));
-      if (rev.hidden) nameLine.appendChild(h('span', 'review-badge review-badge-hidden', t('reviewHidden')));
+      if (rev.mine) { nameLine.appendChild(document.createTextNode(' ')); nameLine.appendChild(h('span', 'review-badge', t('reviewMine'))); }
+      if (rev.hidden) { nameLine.appendChild(document.createTextNode(' ')); nameLine.appendChild(h('span', 'review-badge review-badge-hidden', t('reviewHidden'))); }
       who.appendChild(nameLine);
       var meta = h('div', 'review-meta');
       meta.appendChild(starsEl(rev.rating));
