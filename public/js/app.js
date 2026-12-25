@@ -1,0 +1,1425 @@
+/* app.js — application Satisfactory autonome (vanilla, aucun build, aucune ressource externe).
+   Données globales attendues (chargées avant ce fichier) :
+     SAT_ITEMS, SAT_RECIPES, SAT_ALT, SAT_MACHINES, SAT_WORLD, calculate(plans, options)
+   Tout est lu défensivement : tableau ou objet, noms {fr,en,es,ar,sq} ou chaîne,
+   icône absente = pastille avec initiales, moteur absent = calcul de secours local. */
+(function () {
+  'use strict';
+  var t = window.I18N.t, fmt = window.I18N.fmt, localName = window.I18N.localName;
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function h(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function asArray(v) {
+    if (!v) return [];
+    if (Array.isArray(v)) return v;
+    return Object.keys(v).map(function (k) {
+      var o = v[k];
+      return o && typeof o === 'object' ? Object.assign({ id: k }, o) : { id: k, value: o };
+    });
+  }
+  function initials(name) {
+    return String(name || '?').split(/[\s-]+/).filter(Boolean).slice(0, 2)
+      .map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || '?';
+  }
+
+  /* ================= Données normalisées ================= */
+  var ITEMS = [], ITEM_BY_ID = {}, RECIPES = [], ALT = [], MACHINES = {}, WORLD = {};
+  var ALT_CATEGORIES = {};
+  var DEFAULT_RECIPE_BY_ITEM = {}, ALT_BY_ID = {}, ALT_BY_ITEM = {};
+  /* Les fichiers data déclarent des `const` globales : accessibles en nom nu,
+     mais pas via window.*. On lit les deux, et on repose les valeurs sur window
+     pour le moteur (engine.js lit global.SAT_ITEMS etc.). */
+  function readGlobal(name) {
+    try {
+      var v = eval('typeof ' + name + " !== 'undefined' ? " + name + ' : undefined');
+      if (v !== undefined) return v;
+    } catch (e) { /* nom inconnu */ }
+    return window[name];
+  }
+  function iconPath(icon) {
+    if (!icon) return null;
+    icon = String(icon);
+    if (/^(https?:|data:|\/)/.test(icon) || icon.indexOf('/') >= 0) return icon;
+    return 'img/icons/' + icon; /* les données donnent le nom de fichier seul */
+  }
+
+  function ioList(v) {
+    /* [{item|itemId|id, amount|qty|rate|count}] ou {itemId: amount} */
+    if (!v) return [];
+    if (!Array.isArray(v)) return Object.keys(v).map(function (k) { return { itemId: k, amount: parseFloat(v[k]) || 0 }; });
+    return v.map(function (e) {
+      if (!e) return null;
+      if (typeof e === 'string') return { itemId: e, amount: 1 };
+      return {
+        itemId: e.itemId || e.item || e.id,
+        amount: parseFloat(e.amount != null ? e.amount : e.qty != null ? e.qty : e.rate != null ? e.rate : e.count) || 0
+      };
+    }).filter(function (e) { return e && e.itemId; });
+  }
+  function normalizeRecipe(r, isAlt) {
+    if (!r) return null;
+    var outputs = ioList(r.outputs || r.output && !Array.isArray(r.output) && typeof r.output === 'object' && !r.output.item && !r.output.itemId ? [r.output] : r.outputs);
+    if (!outputs.length) {
+      var single = r.output || r.product || r.item || r.itemId || r.produces;
+      if (typeof single === 'string') outputs = [{ itemId: single, amount: parseFloat(r.outputAmount || r.amount || r.qty) || 1 }];
+      else if (single && typeof single === 'object') outputs = ioList([single]);
+    }
+    return {
+      id: String(r.id || (isAlt ? 'alt-' : 'rec-') + Math.random().toString(36).slice(2, 8)),
+      raw: r, isAlt: !!isAlt,
+      name: r.name || r.names || null,
+      machineId: r.machineId || (typeof r.machine === 'string' ? r.machine : r.machine && r.machine.id) || null,
+      machineName: r.machineName || (r.machine && typeof r.machine === 'object' ? r.machine : null),
+      time: parseFloat(r.time != null ? r.time : r.duration != null ? r.duration : r.craftTime) || null,
+      inputs: ioList(r.inputs || r.ingredients || r.input),
+      outputs: outputs,
+      category: r.category || r.cat || r.type || null,
+      usableInCalc: r.usableInCalc !== false && r.usable !== false,
+      tier: r.tier != null ? r.tier : null
+    };
+  }
+  function loadData() {
+    var rawItems = readGlobal('SAT_ITEMS'), rawRecipes = readGlobal('SAT_RECIPES'),
+      rawAlt = readGlobal('SAT_ALT'), rawMachines = readGlobal('SAT_MACHINES');
+    /* Pont const -> window, indispensable pour engine.js */
+    if (rawItems) window.SAT_ITEMS = rawItems;
+    if (rawRecipes) window.SAT_RECIPES = rawRecipes;
+    if (rawAlt) window.SAT_ALT = rawAlt;
+    if (rawMachines) window.SAT_MACHINES = rawMachines;
+    ALT_CATEGORIES = readGlobal('SAT_ALT_CATEGORIES') || {};
+    ITEMS = asArray(rawItems).filter(Boolean).map(function (it) {
+      return {
+        id: String(it.id || it.key || localName(it, '')),
+        raw: it, name: it.name || it.names || null,
+        icon: iconPath(it.icon || it.img || it.image),
+        tier: it.tier != null ? parseInt(it.tier, 10) : null,
+        isRaw: !!(it.raw || it.isRaw || it.rawMaterial || it.category === 'raw'),
+        selectable: it.selectable !== false,
+        category: it.category || null
+      };
+    }).filter(function (it) { return it.id; });
+    ITEM_BY_ID = {};
+    ITEMS.forEach(function (it) { ITEM_BY_ID[it.id] = it; });
+    MACHINES = {};
+    asArray(rawMachines).forEach(function (m) {
+      if (!m) return;
+      var id = String(m.id || m.key || localName(m, ''));
+      MACHINES[id] = {
+        id: id, raw: m, name: m.name || m.names || null,
+        power: parseFloat(m.power != null ? m.power : m.powerMW) || 0,
+        icon: iconPath(m.icon || m.img)
+      };
+    });
+    RECIPES = asArray(rawRecipes).map(function (r) { return normalizeRecipe(r, false); }).filter(Boolean);
+    ALT = asArray(rawAlt).map(function (r) { return normalizeRecipe(r, true); }).filter(Boolean);
+    WORLD = readGlobal('SAT_WORLD') || {};
+    DEFAULT_RECIPE_BY_ITEM = {}; ALT_BY_ID = {}; ALT_BY_ITEM = {};
+    RECIPES.forEach(function (r) {
+      r.outputs.forEach(function (o) {
+        if (!DEFAULT_RECIPE_BY_ITEM[o.itemId]) DEFAULT_RECIPE_BY_ITEM[o.itemId] = r;
+      });
+    });
+    ALT.forEach(function (r) {
+      ALT_BY_ID[r.id] = r;
+      r.outputs.forEach(function (o) { (ALT_BY_ITEM[o.itemId] = ALT_BY_ITEM[o.itemId] || []).push(r); });
+    });
+  }
+  function itemById(id) { return ITEM_BY_ID[id] || null; }
+  function itemName(item, fallback) {
+    if (!item) return fallback || '';
+    if (typeof item === 'string') item = ITEM_BY_ID[item] || { id: item };
+    return localName(item.raw || item, fallback || item.id);
+  }
+  function recipeName(r) {
+    if (!r) return '';
+    var n = localName(r.raw || r, null);
+    if (n && n !== r.id) return n;
+    var out = r.outputs[0];
+    return out ? itemName(out.itemId) : r.id;
+  }
+  function machineName(r) {
+    if (!r) return '';
+    if (r.machineId && MACHINES[r.machineId]) return localName(MACHINES[r.machineId].raw, r.machineId);
+    if (r.machineName) return typeof r.machineName === 'string' ? r.machineName : localName(r.machineName, '');
+    return r.machineId || '';
+  }
+  function iconOf(item) {
+    if (!item) return null;
+    if (typeof item === 'string') item = ITEM_BY_ID[item];
+    if (!item) return null;
+    return iconPath(item.icon || (item.raw && (item.raw.icon || item.raw.img)));
+  }
+  function machineNameOf(id) {
+    if (!id) return '';
+    if (MACHINES[id]) return localName(MACHINES[id].raw, id);
+    var miner = /^miner-mk(\d)$/.exec(id);
+    if (miner) return t('minerMk') + ' Mk.' + miner[1];
+    if (id === 'water-extractor') return t('extraction') + ' 💧';
+    if (id === 'oil-extractor') return t('extraction') + ' 🛢';
+    if (/extractor|pressurizer/.test(id)) return t('extraction');
+    return id;
+  }
+  function iconEl(item, cls) {
+    var name = itemName(item);
+    var wrap = h('span', 'icon-wrap ' + (cls || ''));
+    var src = iconOf(item);
+    if (src) {
+      var img = document.createElement('img');
+      img.src = src; img.alt = ''; img.loading = 'lazy';
+      img.addEventListener('error', function () {
+        wrap.innerHTML = ''; wrap.appendChild(h('span', 'icon-initials', initials(name)));
+      });
+      wrap.appendChild(img);
+    } else wrap.appendChild(h('span', 'icon-initials', initials(name)));
+    return wrap;
+  }
+  function formulaText(r) {
+    if (!r) return '';
+    var ins = r.inputs.map(function (i) { return fmt(i.amount) + '× ' + itemName(i.itemId); }).join(' + ');
+    var outs = r.outputs.map(function (o) { return fmt(o.amount) + '× ' + itemName(o.itemId); }).join(' + ');
+    var mid = machineName(r);
+    var time = r.time ? ' · ' + fmt(r.time) + ' ' + t('seconds') : '';
+    return (ins || '—') + '  →  ' + (outs || '—') + (mid ? '  (' + mid + time + ')' : time ? '  (' + time.trim() + ')' : '');
+  }
+
+  /* ================= État ================= */
+  var state = { tier: null, altUnlocked: [], achievements: { pc: {}, ps5: {} }, collectibles: {} };
+  var plans = [{ itemId: null, rate: 60 }];
+  var options = { minerMk: 3, purity: 'normal', beltMk: 5, pipeMk: 2, recipeChoices: {} };
+  var user = null, lastResult = null, currentView = 'calc', currentTab = 'schema', achPlatform = 'pc';
+  var MAX_PLANS = 8;
+
+  function applyState(s) {
+    if (!s || typeof s !== 'object') return;
+    if (s.tier === null || (s.tier >= 0 && s.tier <= 9)) state.tier = s.tier;
+    if (Array.isArray(s.altUnlocked)) state.altUnlocked = s.altUnlocked.map(String);
+    if (s.collectibles && typeof s.collectibles === 'object' && !Array.isArray(s.collectibles)) {
+      state.collectibles = {};
+      Object.keys(s.collectibles).forEach(function (k) {
+        var v = parseInt(s.collectibles[k], 10);
+        if (!isNaN(v)) state.collectibles[k] = v;
+      });
+    }
+    if (Array.isArray(s.achievements)) {
+      state.achievements = { pc: {}, ps5: {} };
+      s.achievements.forEach(function (id) {
+        state.achievements.pc[id] = true; state.achievements.ps5[id] = true;
+      });
+    } else if (s.achievements && typeof s.achievements === 'object') {
+      var a = s.achievements;
+      if (a.pc || a.ps5) {
+        state.achievements = { pc: a.pc || {}, ps5: a.ps5 || {} };
+      } else { /* format plat {id:true} → réparti sur les deux listes */
+        state.achievements = { pc: {}, ps5: {} };
+        Object.keys(a).forEach(function (k) {
+          if (a[k]) { state.achievements.pc[k] = true; state.achievements.ps5[k] = true; }
+        });
+      }
+    }
+  }
+  var syncTimer = null;
+  function stateChanged() {
+    updateExportCode();
+    if (!user) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () {
+      api('/api/state', { method: 'PUT', body: state }).catch(function () { /* silencieux, réessai au prochain changement */ });
+    }, 800);
+  }
+
+  /* ================= API comptes ================= */
+  function api(path, opts) {
+    opts = opts || {};
+    return fetch(path, {
+      method: opts.method || 'GET',
+      credentials: 'same-origin',
+      headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (res) {
+      return res.text().then(function (txt) {
+        var data = null;
+        try { data = txt ? JSON.parse(txt) : null; } catch (e) { /* réponse non JSON */ }
+        if (!res.ok) {
+          var err = new Error((data && data.error) || ('HTTP_' + res.status));
+          err.code = (data && data.error) || 'HTTP_' + res.status;
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+  function errorText(err) {
+    var code = String((err && err.code) || '').toUpperCase();
+    if (/CREDENTIAL|PASSWORD|PIN.*(WRONG|INCORRECT)|WRONG/.test(code)) return t('errBadCredentials');
+    if (/EXIST|TAKEN|CONFLICT/.test(code)) return t('errUserExists');
+    if (/INVALID_PIN|PIN_FORMAT|PIN_LENGTH/.test(code)) return t('errInvalidPin');
+    if (/INVALID_USER|USERNAME/.test(code)) return t('errInvalidUsername');
+    if (/RATE|TOO_MANY|LOCK/.test(code)) return t('errRateLimited');
+    if (/UNAUTHORIZED|SESSION/.test(code) || (err && err.status === 401)) return t('errUnauthorized');
+    if (/LIMIT/.test(code)) return t('errPlanLimit');
+    if (err && err.name === 'TypeError') return t('errNetwork');
+    return t('errGeneric') + (code ? ' (' + code + ')' : '');
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var el = $('#toast');
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 3200);
+  }
+
+  /* ================= Moteur : engine.js ou secours local ================= */
+  function runCalculate() {
+    var active = plans.filter(function (p) { return p.itemId && p.rate > 0; });
+    if (!active.length) return null;
+    var planArgs = active.map(function (p) {
+      return { itemId: p.itemId, item: p.itemId, id: p.itemId, rate: p.rate, ratePerMin: p.rate, amount: p.rate };
+    });
+    var optArgs = {
+      drillMk: options.minerMk, minerMk: options.minerMk, miner: options.minerMk,
+      purity: options.purity,
+      beltMk: options.beltMk, belt: options.beltMk,
+      pipeMk: options.pipeMk, pipe: options.pipeMk,
+      tier: state.tier, altUnlocked: state.altUnlocked.slice(),
+      recipeChoices: Object.assign({}, options.recipeChoices),
+      altChoices: Object.assign({}, options.recipeChoices),
+      selectedAltRecipes: Object.keys(options.recipeChoices).map(function (k) { return options.recipeChoices[k]; })
+    };
+    var engineFn = typeof window.calculate === 'function' ? window.calculate
+      : (window.SAT_ENGINE && typeof window.SAT_ENGINE.calculate === 'function'
+        ? window.SAT_ENGINE.calculate : null);
+    if (engineFn) {
+      try {
+        var res = engineFn(planArgs, optArgs);
+        if (res && Array.isArray(res.nodes) && res.nodes.length) return res;
+      } catch (e) { console.warn('calculate() a échoué, calcul de secours utilisé.', e); }
+    }
+    return fallbackCalculate(active);
+  }
+  function fallbackCalculate(active) {
+    var nodes = {}, edges = {}, finalIds = {};
+    active.forEach(function (p) { finalIds[p.itemId] = true; });
+    var minerRate = { 1: 60, 2: 120, 3: 240 }[options.minerMk] || 240;
+    var purityFactor = { impure: 0.5, normal: 1, pure: 2 }[options.purity] || 1;
+    var minerPower = { 1: 5, 2: 12, 3: 30 }[options.minerMk] || 30;
+    function ensure(itemId) {
+      if (!nodes[itemId]) {
+        var item = ITEM_BY_ID[itemId];
+        nodes[itemId] = {
+          id: itemId, itemId: itemId, rate: 0, machines: 0, powerMW: 0,
+          isRaw: !!(item && item.isRaw) || !DEFAULT_RECIPE_BY_ITEM[itemId],
+          isFinal: !!finalIds[itemId], machineName: '', recipeName: ''
+        };
+      }
+      return nodes[itemId];
+    }
+    function expand(itemId, rate, depth, seen) {
+      var node = ensure(itemId);
+      node.rate += rate;
+      var chosenAlt = options.recipeChoices[itemId] && ALT_BY_ID[options.recipeChoices[itemId]];
+      var recipe = (chosenAlt && chosenAlt.usableInCalc) ? chosenAlt : DEFAULT_RECIPE_BY_ITEM[itemId];
+      if (!recipe || node.isRaw && !chosenAlt || depth > 40 || seen[itemId]) {
+        if (node.isRaw) {
+          node.machines = node.rate / (minerRate * purityFactor);
+          node.powerMW = node.machines * minerPower;
+          node.machineName = t('extraction');
+        }
+        return;
+      }
+      var out = recipe.outputs.filter(function (o) { return o.itemId === itemId; })[0] || recipe.outputs[0];
+      var perMin = recipe.time ? out.amount * 60 / recipe.time : out.amount;
+      var machines = perMin > 0 ? rate / perMin : 0;
+      node.machines += machines;
+      node.machineName = machineName(recipe);
+      node.recipeName = recipeName(recipe);
+      var machine = recipe.machineId && MACHINES[recipe.machineId];
+      if (machine) node.powerMW += machines * machine.power;
+      var batchesPerMin = out.amount > 0 ? rate / out.amount : 0;
+      seen[itemId] = true;
+      recipe.inputs.forEach(function (inp) {
+        var inRate = inp.amount * batchesPerMin;
+        var key = inp.itemId + '→' + itemId;
+        if (!edges[key]) edges[key] = { from: inp.itemId, to: itemId, itemId: inp.itemId, rate: 0 };
+        edges[key].rate += inRate;
+        expand(inp.itemId, inRate, depth + 1, seen);
+      });
+      delete seen[itemId];
+    }
+    active.forEach(function (p) { expand(p.itemId, p.rate, 0, {}); });
+    var nodeList = Object.keys(nodes).map(function (k) { return nodes[k]; });
+    var rawInputs = nodeList.filter(function (n) { return n.isRaw; })
+      .map(function (n) { return { itemId: n.itemId, rate: n.rate }; });
+    return {
+      nodes: nodeList,
+      edges: Object.keys(edges).map(function (k) { return edges[k]; }),
+      totalPowerMW: nodeList.reduce(function (s, n) { return s + (n.powerMW || 0); }, 0),
+      rawInputs: rawInputs
+    };
+  }
+
+  /* ================= Calculateur : plans ================= */
+  function visibleItems() {
+    return ITEMS.filter(function (it) {
+      if (!it.selectable) return false;
+      if (state.tier == null || it.tier == null) return true;
+      return it.tier <= state.tier;
+    });
+  }
+  function itemMatches(it, q) {
+    if (!q) return true;
+    q = q.toLowerCase();
+    var names = [];
+    var bag = it.raw && (it.raw.name || it.raw.names);
+    if (bag && typeof bag === 'object') names = Object.keys(bag).map(function (k) { return bag[k]; });
+    names.push(itemName(it), it.id);
+    return names.some(function (n) { return String(n).toLowerCase().indexOf(q) >= 0; });
+  }
+  function renderPlans() {
+    var box = $('#plans');
+    box.innerHTML = '';
+    plans.forEach(function (plan, idx) {
+      var card = h('div', 'plan-card');
+      var head = h('div', 'plan-head');
+      head.appendChild(h('strong', null, t('plan') + ' ' + (idx + 1)));
+      if (plans.length > 1) {
+        var rm = h('button', 'icon-btn icon-btn-danger', '✕');
+        rm.title = t('removePlan'); rm.setAttribute('aria-label', t('removePlan'));
+        rm.addEventListener('click', function () {
+          plans.splice(idx, 1); renderPlans(); recalc();
+        });
+        head.appendChild(rm);
+      }
+      card.appendChild(head);
+
+      var row = h('div', 'plan-row');
+      /* Sélecteur d'objet avec recherche + icônes */
+      var picker = h('div', 'item-picker');
+      var inputWrap = h('div', 'item-input-wrap');
+      var iconSlot = h('span', 'item-icon-slot');
+      var input = document.createElement('input');
+      input.type = 'search'; input.placeholder = t('searchItem');
+      input.setAttribute('aria-label', t('item'));
+      input.autocomplete = 'off';
+      var dropdown = h('div', 'item-dropdown');
+      dropdown.hidden = true;
+      function refreshIcon() {
+        iconSlot.innerHTML = '';
+        if (plan.itemId) iconSlot.appendChild(iconEl(plan.itemId, 'icon-md'));
+      }
+      function openDropdown() {
+        var q = input.value.trim();
+        var list = visibleItems().filter(function (it) { return itemMatches(it, q); }).slice(0, 80);
+        dropdown.innerHTML = '';
+        if (!list.length) dropdown.appendChild(h('p', 'empty-state', t('noResult')));
+        list.forEach(function (it) {
+          var opt = h('button', 'item-option');
+          opt.type = 'button';
+          opt.appendChild(iconEl(it, 'icon-md'));
+          var label = h('span', 'item-option-name', itemName(it));
+          opt.appendChild(label);
+          if (it.tier != null) opt.appendChild(h('span', 'badge badge-tier', t('tier') + ' ' + it.tier));
+          opt.addEventListener('mousedown', function (ev) {
+            ev.preventDefault();
+            plan.itemId = it.id;
+            input.value = itemName(it);
+            dropdown.hidden = true;
+            refreshIcon(); recalc();
+          });
+          dropdown.appendChild(opt);
+        });
+        dropdown.hidden = false;
+      }
+      input.addEventListener('focus', function () { input.select(); openDropdown(); });
+      input.addEventListener('input', openDropdown);
+      input.addEventListener('blur', function () {
+        setTimeout(function () {
+          dropdown.hidden = true;
+          input.value = plan.itemId ? itemName(plan.itemId) : '';
+        }, 150);
+      });
+      input.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') dropdown.hidden = true;
+        if (ev.key === 'Enter') {
+          var first = $('.item-option', dropdown);
+          if (first) first.dispatchEvent(new MouseEvent('mousedown'));
+        }
+      });
+      if (plan.itemId) input.value = itemName(plan.itemId);
+      refreshIcon();
+      inputWrap.appendChild(iconSlot); inputWrap.appendChild(input);
+      picker.appendChild(inputWrap); picker.appendChild(dropdown);
+      row.appendChild(picker);
+
+      var rateWrap = h('label', 'rate-wrap');
+      rateWrap.appendChild(h('span', null, t('ratePerMin')));
+      var rate = document.createElement('input');
+      rate.type = 'number'; rate.min = '0'; rate.step = 'any'; rate.value = String(plan.rate);
+      rate.addEventListener('input', function () {
+        plan.rate = parseFloat(rate.value) || 0;
+        recalcSoon();
+      });
+      rateWrap.appendChild(rate);
+      row.appendChild(rateWrap);
+      card.appendChild(row);
+      box.appendChild(card);
+    });
+    $('#btn-add-plan').disabled = plans.length >= MAX_PLANS;
+    $('#btn-add-plan').style.display = plans.length >= MAX_PLANS ? 'none' : '';
+  }
+
+  /* ================= Calculateur : schéma / détail / choix de recettes ================= */
+  var recalcTimer = null;
+  function recalcSoon() { clearTimeout(recalcTimer); recalcTimer = setTimeout(recalc, 180); }
+  function diagramCtx() {
+    return {
+      itemById: itemById, itemName: itemName, iconOf: iconOf, fmt: fmt, t: t,
+      machineNameOf: machineNameOf
+    };
+  }
+  function recalc() {
+    lastResult = runCalculate();
+    renderAltChoices();
+    if (currentTab === 'schema') renderDiagram();
+    renderDetail();
+  }
+  function renderDiagram() {
+    var wrap = $('#diagram-wrap');
+    if (!lastResult) {
+      wrap.innerHTML = '';
+      wrap.appendChild(h('p', 'empty-state', ITEMS.length ? t('pickItemHint') : t('noData')));
+      return;
+    }
+    window.Diagram.render(wrap, lastResult, diagramCtx());
+  }
+  function renderDetail() {
+    var wrap = $('#detail-wrap');
+    wrap.innerHTML = '';
+    if (!lastResult) {
+      wrap.appendChild(h('p', 'empty-state', ITEMS.length ? t('pickItemHint') : t('noData')));
+      return;
+    }
+    var g = window.Diagram.normalize(lastResult, diagramCtx());
+    var totalPower = lastResult.totalPowerMW != null ? lastResult.totalPowerMW
+      : g.nodes.reduce(function (s, n) { return s + (n.power || 0); }, 0);
+
+    var summary = h('div', 'summary-grid');
+    var powerCard = h('div', 'summary-card');
+    powerCard.appendChild(h('span', 'summary-label', t('totalPower')));
+    powerCard.appendChild(h('strong', 'summary-value', fmt(totalPower) + ' ' + t('mw')));
+    summary.appendChild(powerCard);
+    var rawList = normalizeRawInputs(lastResult, g);
+    var rawCard = h('div', 'summary-card');
+    rawCard.appendChild(h('span', 'summary-label', t('rawInputs')));
+    if (rawList.length) {
+      var ul = h('ul', 'raw-list');
+      rawList.forEach(function (r) {
+        var li = h('li');
+        li.appendChild(iconEl(r.itemId, 'icon-sm'));
+        li.appendChild(h('span', null, itemName(r.itemId) + ' : ' + fmt(r.rate) + ' ' + t('perMin')));
+        ul.appendChild(li);
+      });
+      rawCard.appendChild(ul);
+    } else rawCard.appendChild(h('span', null, '—'));
+    summary.appendChild(rawCard);
+    wrap.appendChild(summary);
+
+    var warnings = (lastResult.warnings || []).filter(Boolean);
+    if (warnings.length) {
+      var warnBox = h('div', 'warnings-box');
+      warnings.forEach(function (w) {
+        warnBox.appendChild(h('p', 'warning-line',
+          '⚠ ' + itemName(w.from) + ' → ' + itemName(w.to) + ' : ' + fmt(w.rate) + ' ' + t('perMin') +
+          ' > ' + fmt(w.capacity) + ' ' + t('perMin') + ' — ' + t('capacityWarning') +
+          (w.lines ? ' (×' + fmt(w.lines, 0) + ')' : '')));
+      });
+      wrap.appendChild(warnBox);
+    }
+
+    var tableWrap = h('div', 'table-wrap');
+    var table = h('table', 'detail-table');
+    var thead = h('thead'); var trh = h('tr');
+    [t('step'), t('production'), t('machines'), t('recipe'), t('power')].forEach(function (label) {
+      trh.appendChild(h('th', null, label));
+    });
+    thead.appendChild(trh); table.appendChild(thead);
+    var tbody = h('tbody');
+    g.nodes.slice().sort(function (a, b) { return a.depth - b.depth || String(a.name).localeCompare(String(b.name)); })
+      .forEach(function (n) {
+        var tr = h('tr', n.isFinal ? 'is-final' : n.isRaw ? 'is-raw' : '');
+        var tdItem = h('td');
+        tdItem.appendChild(iconEl(n.itemId, 'icon-sm'));
+        tdItem.appendChild(h('span', null, ' ' + n.name));
+        if (n.isFinal) tdItem.appendChild(h('span', 'badge badge-final', t('finalProduct')));
+        if (n.isRaw) tdItem.appendChild(h('span', 'badge badge-raw', t('rawMaterial')));
+        if (n.surplus != null && n.surplus > 0.001)
+          tdItem.appendChild(h('span', 'badge badge-raw', t('byproduct') + ' +' + fmt(n.surplus) + ' ' + t('perMin')));
+        tr.appendChild(tdItem);
+        tr.appendChild(h('td', null, n.rate != null ? fmt(n.rate) + ' ' + t('perMin') : '—'));
+        tr.appendChild(h('td', null, n.machines != null && n.machines > 0
+          ? fmt(n.machines) + (n.machinesRounded != null && Math.abs(n.machinesRounded - n.machines) > 0.001
+              ? ' (' + fmt(n.machinesRounded, 0) + ')' : '')
+            + (n.machineName ? ' × ' + n.machineName : '') : '—'));
+        tr.appendChild(h('td', null, n.recipeName || '—'));
+        tr.appendChild(h('td', null, n.power != null && n.power > 0 ? fmt(n.power) + ' ' + t('mw') : '—'));
+        tbody.appendChild(tr);
+      });
+    table.appendChild(tbody);
+    tableWrap.appendChild(table);
+    wrap.appendChild(tableWrap);
+  }
+  function normalizeRawInputs(result, g) {
+    var raw = result.rawInputs;
+    var list = [];
+    if (Array.isArray(raw)) list = raw.map(function (r) {
+      return r && typeof r === 'object'
+        ? { itemId: r.itemId || r.item || r.id, rate: parseFloat(r.rate != null ? r.rate : r.amount) || 0 }
+        : { itemId: r, rate: 0 };
+    });
+    else if (raw && typeof raw === 'object') list = Object.keys(raw).map(function (k) {
+      return { itemId: k, rate: parseFloat(raw[k]) || 0 };
+    });
+    list = list.filter(function (r) { return r.itemId; });
+    if (!list.length && g) list = g.nodes.filter(function (n) { return n.isRaw; })
+      .map(function (n) { return { itemId: n.itemId, rate: n.rate || 0 }; });
+    return list;
+  }
+  function renderAltChoices() {
+    var box = $('#alt-choices');
+    box.innerHTML = '';
+    var stepIds = [], seen = {};
+    /* produit(s) final(aux) d'abord, puis chaque étape du calcul */
+    plans.forEach(function (p) { if (p.itemId && !seen[p.itemId]) { seen[p.itemId] = true; stepIds.push(p.itemId); } });
+    if (lastResult && Array.isArray(lastResult.nodes)) {
+      lastResult.nodes.forEach(function (n) {
+        var id = n.itemId || n.item || n.id;
+        if (id && !seen[id] && !(n.isRaw || n.raw)) { seen[id] = true; stepIds.push(id); }
+      });
+    }
+    var rows = 0;
+    stepIds.forEach(function (itemId) {
+      var alts = (ALT_BY_ITEM[itemId] || []).filter(function (r) { return r.usableInCalc; });
+      if (!alts.length) return;
+      rows++;
+      var unlocked = alts.filter(function (r) { return state.altUnlocked.indexOf(r.id) >= 0; });
+      var row = h('div', 'alt-choice-row');
+      var label = h('label', 'alt-choice-label');
+      label.appendChild(iconEl(itemId, 'icon-sm'));
+      label.appendChild(h('span', null, itemName(itemId)));
+      row.appendChild(label);
+      var select = document.createElement('select');
+      var def = document.createElement('option');
+      def.value = ''; def.textContent = t('defaultRecipe');
+      select.appendChild(def);
+      unlocked.forEach(function (r) {
+        var opt = document.createElement('option');
+        opt.value = r.id; opt.textContent = recipeName(r);
+        select.appendChild(opt);
+      });
+      select.value = options.recipeChoices[itemId] || '';
+      if (select.value !== (options.recipeChoices[itemId] || '')) {
+        delete options.recipeChoices[itemId]; select.value = '';
+      }
+      var formula = h('p', 'formula');
+      function refreshFormula() {
+        var chosen = select.value ? ALT_BY_ID[select.value] : DEFAULT_RECIPE_BY_ITEM[itemId];
+        formula.textContent = chosen ? formulaText(chosen) : '';
+        if (alts.length > unlocked.length) {
+          formula.textContent += '  (' + t('unlockedCount', { a: unlocked.length, b: alts.length }) + ')';
+        }
+      }
+      select.addEventListener('change', function () {
+        if (select.value) options.recipeChoices[itemId] = select.value;
+        else delete options.recipeChoices[itemId];
+        refreshFormula(); recalc();
+      });
+      refreshFormula();
+      var right = h('div', 'alt-choice-right');
+      right.appendChild(select); right.appendChild(formula);
+      row.appendChild(right);
+      box.appendChild(row);
+    });
+    if (!rows) box.appendChild(h('p', 'empty-state', t('pickItemHint')));
+  }
+
+  /* ================= Recettes alternatives ================= */
+  var CAT_ORDER = ['standard', 'pure', 'alloy', 'efficiency', 'byproduct', 'other'];
+  function categoryKey(r) {
+    var c = String(r.category || '').toLowerCase();
+    if (ALT_CATEGORIES[c]) return c;
+    if (/pure|pur/.test(c)) return 'pure';
+    if (/alloy|alliage/.test(c)) return 'alloy';
+    if (/efficien|efficac|rendement/.test(c)) return 'efficiency';
+    if (/by.?product|sous.?produit|recycl/.test(c)) return 'byproduct';
+    if (/standard|default|défaut|classique/.test(c)) return 'standard';
+    if (c) return c;
+    var name = recipeName(r).toLowerCase();
+    if (/^pure |pur\(|pur /.test(name)) return 'pure';
+    if (/alloy|alliage/.test(name)) return 'alloy';
+    return 'other';
+  }
+  function categoryLabel(key) {
+    if (ALT_CATEGORIES[key]) return localName({ name: ALT_CATEGORIES[key] }, key);
+    var map = {
+      standard: 'catStandard', pure: 'catPure', alloy: 'catAlloy',
+      efficiency: 'catEfficiency', byproduct: 'catByproduct', other: 'catOther'
+    };
+    return map[key] ? t(map[key]) : key;
+  }
+  function renderAlt() {
+    var query = ($('#alt-search').value || '').trim().toLowerCase();
+    var list = ALT.filter(function (r) {
+      if (!query) return true;
+      var hay = [recipeName(r), r.id].concat(
+        r.outputs.map(function (o) { return itemName(o.itemId); }),
+        r.inputs.map(function (i) { return itemName(i.itemId); })
+      ).join(' ').toLowerCase();
+      return hay.indexOf(query) >= 0;
+    });
+    var usable = ALT.filter(function (r) { return r.usableInCalc; }).length;
+    $('#alt-counters').textContent =
+      t('unlockedCount', { a: state.altUnlocked.length, b: ALT.length }) +
+      ' · ' + t('shownCount', { n: list.length }) +
+      (usable !== ALT.length ? ' · ' + fmt(usable, 0) + ' / ' + fmt(ALT.length, 0) + ' ⚙' : '');
+    var box = $('#alt-list');
+    box.innerHTML = '';
+    if (!ALT.length) { box.appendChild(h('p', 'empty-state', t('noData'))); return; }
+    if (!list.length) { box.appendChild(h('p', 'empty-state', t('noResult'))); return; }
+    var groups = {};
+    list.forEach(function (r) { var k = categoryKey(r); (groups[k] = groups[k] || []).push(r); });
+    var preferred = Object.keys(ALT_CATEGORIES).length ? Object.keys(ALT_CATEGORIES) : CAT_ORDER;
+    var keys = preferred.filter(function (k) { return groups[k]; })
+      .concat(Object.keys(groups).filter(function (k) { return preferred.indexOf(k) < 0; }).sort());
+    keys.forEach(function (key) {
+      var section = h('div', 'alt-category');
+      var unlockedInCat = groups[key].filter(function (r) { return state.altUnlocked.indexOf(r.id) >= 0; }).length;
+      section.appendChild(h('h2', 'sub-title',
+        categoryLabel(key) + ' — ' + t('unlockedCount', { a: unlockedInCat, b: groups[key].length })));
+      var grid = h('div', 'alt-grid');
+      groups[key].slice().sort(function (a, b) { return recipeName(a).localeCompare(recipeName(b)); })
+        .forEach(function (r) {
+          var card = h('article', 'alt-card' + (state.altUnlocked.indexOf(r.id) >= 0 ? ' is-unlocked' : ''));
+          var head = h('div', 'alt-card-head');
+          var out = r.outputs[0];
+          if (out) head.appendChild(iconEl(out.itemId, 'icon-md'));
+          head.appendChild(h('h3', null, recipeName(r)));
+          card.appendChild(head);
+          card.appendChild(h('p', 'formula', formulaText(r)));
+          if (!r.usableInCalc) card.appendChild(h('p', 'hint', '⚙ —'));
+          var lab = h('label', 'check-label');
+          var cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = state.altUnlocked.indexOf(r.id) >= 0;
+          cb.addEventListener('change', function () {
+            if (cb.checked) { if (state.altUnlocked.indexOf(r.id) < 0) state.altUnlocked.push(r.id); }
+            else {
+              state.altUnlocked = state.altUnlocked.filter(function (id) { return id !== r.id; });
+              Object.keys(options.recipeChoices).forEach(function (itemId) {
+                if (options.recipeChoices[itemId] === r.id) delete options.recipeChoices[itemId];
+              });
+            }
+            card.classList.toggle('is-unlocked', cb.checked);
+            stateChanged(); renderAltCountersOnly(); recalc();
+          });
+          lab.appendChild(cb);
+          lab.appendChild(h('span', null, t('unlocked')));
+          card.appendChild(lab);
+          grid.appendChild(card);
+        });
+      section.appendChild(grid);
+      box.appendChild(section);
+    });
+  }
+  function renderAltCountersOnly() {
+    var usable = ALT.filter(function (r) { return r.usableInCalc; }).length;
+    var shown = $$('.alt-card').length;
+    $('#alt-counters').textContent =
+      t('unlockedCount', { a: state.altUnlocked.length, b: ALT.length }) +
+      ' · ' + t('shownCount', { n: shown }) +
+      (usable !== ALT.length ? ' · ' + fmt(usable, 0) + ' / ' + fmt(ALT.length, 0) + ' ⚙' : '');
+  }
+  function renderMaterials() {
+    var query = ($('#mat-search').value || '').trim().toLowerCase();
+    var box = $('#materials-grid');
+    box.innerHTML = '';
+    var list = ITEMS.filter(function (it) { return !query || itemMatches(it, query); });
+    if (!list.length) { box.appendChild(h('p', 'empty-state', t('noResult'))); return; }
+    list.slice().sort(function (a, b) { return itemName(a).localeCompare(itemName(b)); }).forEach(function (it) {
+      var card = h('div', 'material-card');
+      card.appendChild(iconEl(it, 'icon-lg'));
+      card.appendChild(h('span', 'material-name', itemName(it)));
+      if (it.tier != null) card.appendChild(h('span', 'badge badge-tier', t('tier') + ' ' + it.tier));
+      if (it.isRaw) card.appendChild(h('span', 'badge badge-raw', t('rawMaterial')));
+      card.title = itemName(it);
+      card.addEventListener('click', function () {
+        plans[0].itemId = it.id;
+        switchView('calc'); renderPlans(); recalc();
+      });
+      box.appendChild(card);
+    });
+  }
+
+  /* ================= Carte ================= */
+  function renderMap() {
+    window.MapView.render($('#map-wrap'), WORLD, {
+      t: t, fmt: fmt, localName: localName, state: state, itemName: itemName,
+      onCollectible: function (key, value) {
+        state.collectibles[key] = value;
+        stateChanged();
+      }
+    });
+  }
+
+  /* ================= Progression / export-import ================= */
+  function tierName(n) {
+    var tiers = asArray(WORLD.tiers);
+    var found = tiers.filter(function (x) { return parseInt(x.id != null ? x.id : x.tier, 10) === n; })[0]
+      || tiers[n];
+    if (found) {
+      var name = localName(found, null);
+      if (name && name !== String(found.id)) return name;
+    }
+    return t('tier') + ' ' + n;
+  }
+  function renderProgress() {
+    var grid = $('#tier-grid');
+    grid.innerHTML = '';
+    var allBtn = h('button', 'tier-btn' + (state.tier == null ? ' is-active' : ''), t('allTiers'));
+    allBtn.addEventListener('click', function () { setTier(null); });
+    grid.appendChild(allBtn);
+    for (var n = 0; n <= 9; n++) {
+      (function (n) {
+        var btn = h('button', 'tier-btn' + (state.tier === n ? ' is-active' : ''));
+        btn.appendChild(h('strong', null, String(n)));
+        btn.appendChild(h('span', null, tierName(n)));
+        btn.addEventListener('click', function () { setTier(n); });
+        grid.appendChild(btn);
+      })(n);
+    }
+    updateExportCode();
+  }
+  function setTier(n) {
+    state.tier = n;
+    stateChanged(); renderProgress(); renderPlans(); recalc();
+  }
+  function exportCode() {
+    try {
+      return btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, state: state }))));
+    } catch (e) { return ''; }
+  }
+  function updateExportCode() {
+    var el = $('#export-code');
+    if (el) el.value = exportCode();
+  }
+  function importCode(code) {
+    var parsed = JSON.parse(decodeURIComponent(escape(atob(String(code).trim()))));
+    applyState(parsed.state || parsed);
+    stateChanged();
+    renderAll();
+  }
+
+  /* ================= Succès ================= */
+  function achievementLists() {
+    var a = WORLD.achievements || WORLD.trophies || {};
+    var pc = asArray(a.pc || a.PC || WORLD.achievementsPc || WORLD.achievementsPC);
+    var ps5 = asArray(a.ps5 || a.PS5 || a.playstation || WORLD.achievementsPs5 || WORLD.trophiesPs5);
+    if (!pc.length && !ps5.length && Array.isArray(a)) {
+      pc = a.filter(function (x) { return !x.platform || /pc|steam|epic/i.test(x.platform); });
+      ps5 = a.filter(function (x) { return x.platform && /ps5|playstation/i.test(x.platform); });
+      if (!ps5.length) ps5 = pc.slice();
+    }
+    return { pc: pc, ps5: ps5 };
+  }
+  function isPlatinum(ach) {
+    if (ach.platinum || ach.isPlatinum || ach.grade === 'platinum') return true;
+    return /platine|platinum/i.test(localName(ach, '') + ' ' + (ach.id || ''));
+  }
+  function renderAchievements() {
+    var lists = achievementLists();
+    var list = lists[achPlatform] || [];
+    var done = state.achievements[achPlatform] || (state.achievements[achPlatform] = {});
+    var others = list.filter(function (a) { return !isPlatinum(a); });
+    var platinum = list.filter(isPlatinum)[0];
+    if (platinum && others.length && others.every(function (a) { return done[a.id]; })) done[platinum.id] = true;
+    else if (platinum) delete done[platinum.id];
+    var doneCount = list.filter(function (a) { return done[a.id]; }).length;
+    $('#ach-counters').textContent = list.length
+      ? t('doneCount', { a: doneCount, b: list.length }) : t('noData');
+    var box = $('#ach-list');
+    box.innerHTML = '';
+    if (!list.length) { box.appendChild(h('p', 'empty-state', t('noData'))); return; }
+    list.forEach(function (ach) {
+      var id = String(ach.id || localName(ach, ''));
+      var plat = isPlatinum(ach);
+      var card = h('label', 'ach-card' + (done[id] ? ' is-done' : '') + (plat ? ' is-platinum' : ''));
+      var cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = !!done[id]; cb.disabled = plat;
+      cb.addEventListener('change', function () {
+        if (cb.checked) done[id] = true; else delete done[id];
+        stateChanged(); renderAchievements();
+      });
+      card.appendChild(cb);
+      if (ach.icon || ach.img) {
+        var wrap = h('span', 'icon-wrap icon-md');
+        var img = document.createElement('img');
+        img.src = ach.icon || ach.img; img.alt = ''; img.loading = 'lazy';
+        img.addEventListener('error', function () { wrap.remove(); });
+        wrap.appendChild(img); card.appendChild(wrap);
+      } else card.appendChild(h('span', 'ach-trophy', plat ? '🏆' : '🏅'));
+      var body = h('span', 'ach-body');
+      body.appendChild(h('strong', null, localName(ach, id)));
+      var desc = typeof ach.description === 'object' ? localName({ name: ach.description }, '')
+        : ach.description || ach.desc || '';
+      if (plat) desc = (desc ? desc + ' ' : '') + t('platinumAuto');
+      if (desc) body.appendChild(h('span', 'ach-desc', desc));
+      card.appendChild(body);
+      box.appendChild(card);
+    });
+  }
+
+  /* ================= À propos ================= */
+  function renderAbout() {
+    var patch = $('#patch-content');
+    patch.innerHTML = '';
+    patch.appendChild(h('p', null, t('aboutPatchText')));
+    if (WORLD.patch12) {
+      var p12 = WORLD.patch12;
+      var item12 = h('div', 'patch-item');
+      item12.appendChild(h('strong', null, 'Patch ' + (p12.version || '') +
+        (p12.experimentalDate ? ' — ' + p12.experimentalDate : '')));
+      asArray(p12.highlights).forEach(function (hl) {
+        item12.appendChild(h('p', null, '• ' + hl));
+      });
+      if (p12.source) item12.appendChild(h('p', 'hint', p12.source));
+      patch.appendChild(item12);
+    }
+    if (WORLD.dlcCoreValues) {
+      var dlc = WORLD.dlcCoreValues;
+      var dlcItem = h('div', 'patch-item');
+      dlcItem.appendChild(h('strong', null, 'DLC — ' + (dlc.name || 'Core Values')));
+      if (dlc.description) dlcItem.appendChild(h('p', null, dlc.description));
+      patch.appendChild(dlcItem);
+    }
+    var notes = asArray(WORLD.patchNotes || WORLD.news || WORLD.patch);
+    notes.forEach(function (n) {
+      var item = h('div', 'patch-item');
+      var title = localName(n, n.title || n.version || '');
+      if (title) item.appendChild(h('strong', null, title));
+      var body = typeof n.body === 'object' ? localName({ name: n.body }, '')
+        : n.body || n.text || n.description || '';
+      if (body) item.appendChild(h('p', null, body));
+      patch.appendChild(item);
+    });
+    var sources = $('#sources-content');
+    sources.innerHTML = '';
+    sources.appendChild(h('p', null, t('aboutSourcesText')));
+    asArray(WORLD.sources).forEach(function (s) {
+      var url = s.url || s.href || (typeof s === 'string' ? s : null);
+      var label = localName(s, s.label || url || '');
+      if (!label) return;
+      var p = h('p');
+      if (url && /^https?:\/\//.test(url)) {
+        var a = h('a', null, label);
+        a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        p.appendChild(a);
+      } else p.appendChild(h('span', null, label));
+      sources.appendChild(p);
+    });
+  }
+
+  /* ================= Compte ================= */
+  function openAccount() {
+    $('#account-modal').hidden = false;
+    renderAccount();
+  }
+  function closeAccount() { $('#account-modal').hidden = true; }
+  function field(labelText, input) {
+    var lab = h('label', 'form-field');
+    lab.appendChild(h('span', null, labelText));
+    lab.appendChild(input);
+    return lab;
+  }
+  function textInput(type, autocomplete) {
+    var i = document.createElement('input');
+    i.type = type || 'text';
+    if (autocomplete) i.autocomplete = autocomplete;
+    return i;
+  }
+  function pinInput(autocomplete) {
+    var i = textInput('password', autocomplete || 'current-password');
+    i.inputMode = 'numeric'; i.pattern = '[0-9]{4,6}'; i.maxLength = 6;
+    i.placeholder = '••••';
+    return i;
+  }
+  function renderAccount() {
+    var body = $('#account-body');
+    body.innerHTML = '';
+    var msg = h('p', 'msg'); msg.setAttribute('role', 'status');
+    function showMsg(text, isError) {
+      msg.textContent = text;
+      msg.className = 'msg' + (isError ? ' msg-error' : ' msg-ok');
+    }
+    if (!user) {
+      body.appendChild(h('p', 'hint', t('guestMode')));
+      var username = textInput('text', 'username');
+      username.maxLength = 24;
+      var pin = pinInput();
+      body.appendChild(field(t('username'), username));
+      body.appendChild(field(t('pin'), pin));
+      body.appendChild(h('p', 'pin-warning', t('pinWarning')));
+      var row = h('div', 'btn-row');
+      var loginBtn = h('button', 'btn', t('login'));
+      var registerBtn = h('button', 'btn btn-ghost', t('register'));
+      function credentials() {
+        var u = username.value.trim(), p = pin.value.trim();
+        if (u.length < 3 || u.length > 24) { showMsg(t('errInvalidUsername'), true); return null; }
+        if (!/^\d{4,6}$/.test(p)) { showMsg(t('errInvalidPin'), true); return null; }
+        return { username: u, pin: p };
+      }
+      function auth(path) {
+        var cred = credentials();
+        if (!cred) return;
+        loginBtn.disabled = registerBtn.disabled = true;
+        api(path, { method: 'POST', body: cred }).then(function (data) {
+          user = { username: (data && ((data.user && data.user.username) || data.username)) || cred.username };
+          return afterLogin();
+        }).then(function () {
+          renderAccount(); toast(t('connectedAs', { name: user.username }));
+        }).catch(function (err) {
+          showMsg(errorText(err), true);
+        }).then(function () { loginBtn.disabled = registerBtn.disabled = false; });
+      }
+      loginBtn.addEventListener('click', function () { auth('/api/login'); });
+      registerBtn.addEventListener('click', function () { auth('/api/register'); });
+      pin.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') auth('/api/login'); });
+      row.appendChild(loginBtn); row.appendChild(registerBtn);
+      body.appendChild(row);
+      body.appendChild(msg);
+      return;
+    }
+
+    /* Connecté */
+    body.appendChild(h('p', 'connected-as', t('connectedAs', { name: user.username })));
+    var logoutBtn = h('button', 'btn btn-ghost', t('logout'));
+    logoutBtn.addEventListener('click', function () {
+      api('/api/logout', { method: 'POST', body: {} }).catch(function () { /* session déjà fermée */ })
+        .then(function () { user = null; updateAccountBtn(); renderAccount(); });
+    });
+    body.appendChild(logoutBtn);
+
+    /* Mes plans */
+    body.appendChild(h('h3', 'sub-title', t('myPlans')));
+    var planName = textInput('text');
+    planName.placeholder = t('planName'); planName.maxLength = 80;
+    var saveRow = h('div', 'btn-row btn-row-stretch');
+    saveRow.appendChild(planName);
+    var saveBtn = h('button', 'btn', t('saveCurrentPlan'));
+    saveBtn.addEventListener('click', function () {
+      var name = planName.value.trim() || (t('plan') + ' ' + new Date().toLocaleDateString());
+      saveBtn.disabled = true;
+      api('/api/plans', {
+        method: 'POST',
+        body: { name: name, data: { plans: plans, options: options } }
+      }).then(function () {
+        planName.value = ''; showMsg(t('planSaved')); loadSavedPlans();
+      }).catch(function (err) { showMsg(errorText(err), true); })
+        .then(function () { saveBtn.disabled = false; });
+    });
+    saveRow.appendChild(saveBtn);
+    body.appendChild(saveRow);
+    var plansList = h('div', 'saved-plans');
+    plansList.appendChild(h('p', 'empty-state', '…'));
+    body.appendChild(plansList);
+    function loadSavedPlans() {
+      api('/api/plans').then(function (data) {
+        var list = Array.isArray(data) ? data : (data && data.plans) || [];
+        plansList.innerHTML = '';
+        if (!list.length) { plansList.appendChild(h('p', 'empty-state', t('noSavedPlans'))); return; }
+        list.forEach(function (saved) {
+          var row = h('div', 'saved-plan-row');
+          var label = h('span', 'saved-plan-name', saved.name || t('plan'));
+          row.appendChild(label);
+          var loadBtn = h('button', 'btn btn-small', t('load'));
+          loadBtn.addEventListener('click', function () {
+            var data = saved.data;
+            if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } }
+            if (data && Array.isArray(data.plans) && data.plans.length) {
+              plans = data.plans.slice(0, MAX_PLANS).map(function (p) {
+                return { itemId: p.itemId || p.item || null, rate: parseFloat(p.rate) || 0 };
+              });
+              if (data.options) {
+                options.minerMk = data.options.minerMk || options.minerMk;
+                options.purity = data.options.purity || options.purity;
+                options.beltMk = data.options.beltMk || options.beltMk;
+                options.pipeMk = data.options.pipeMk || options.pipeMk;
+                options.recipeChoices = data.options.recipeChoices || {};
+                syncOptionInputs();
+              }
+              renderPlans(); recalc();
+              closeAccount(); switchView('calc'); toast(t('planLoaded'));
+            }
+          });
+          var delBtn = h('button', 'btn btn-small btn-danger', t('delete'));
+          delBtn.addEventListener('click', function () {
+            if (!window.confirm(t('delete') + ' « ' + (saved.name || '') + ' » ?')) return;
+            api('/api/plans/' + encodeURIComponent(saved.id), { method: 'DELETE' })
+              .then(function () { showMsg(t('planDeleted')); loadSavedPlans(); })
+              .catch(function (err) { showMsg(errorText(err), true); });
+          });
+          row.appendChild(loadBtn); row.appendChild(delBtn);
+          plansList.appendChild(row);
+        });
+      }).catch(function (err) {
+        plansList.innerHTML = '';
+        plansList.appendChild(h('p', 'empty-state', errorText(err)));
+      });
+    }
+    loadSavedPlans();
+
+    /* Changement de PIN */
+    body.appendChild(h('h3', 'sub-title', t('changePin')));
+    var curPin = pinInput(); var newPin = pinInput('new-password');
+    body.appendChild(field(t('currentPin'), curPin));
+    body.appendChild(field(t('newPin'), newPin));
+    var changeBtn = h('button', 'btn btn-ghost', t('changePin'));
+    changeBtn.addEventListener('click', function () {
+      if (!/^\d{4,6}$/.test(newPin.value.trim())) { showMsg(t('errInvalidPin'), true); return; }
+      api('/api/change-pin', { method: 'POST', body: { pin: curPin.value.trim(), newPin: newPin.value.trim() } })
+        .then(function () { curPin.value = newPin.value = ''; showMsg(t('pinChanged')); })
+        .catch(function (err) { showMsg(errorText(err), true); });
+    });
+    body.appendChild(changeBtn);
+
+    /* Suppression du compte */
+    body.appendChild(h('h3', 'sub-title danger-title', t('deleteAccount')));
+    body.appendChild(h('p', 'hint', t('deleteAccountConfirm')));
+    var delPin = pinInput();
+    body.appendChild(field(t('pin'), delPin));
+    var delBtn = h('button', 'btn btn-danger', t('deleteAccount'));
+    delBtn.addEventListener('click', function () {
+      if (!window.confirm(t('deleteAccountConfirm'))) return;
+      api('/api/delete-account', { method: 'POST', body: { pin: delPin.value.trim() } })
+        .then(function () {
+          user = null; updateAccountBtn(); renderAccount(); toast(t('accountDeleted'));
+        })
+        .catch(function (err) { showMsg(errorText(err), true); });
+    });
+    body.appendChild(delBtn);
+    body.appendChild(msg);
+  }
+  function afterLogin() {
+    updateAccountBtn();
+    return api('/api/state').then(function (data) {
+      var s = data && data.state ? data.state : data;
+      var achCount = Array.isArray(s && s.achievements) ? s.achievements.length
+        : Object.keys((s && s.achievements) || {}).length;
+      var collCount = Array.isArray(s && s.collectibles) ? s.collectibles.length
+        : Object.keys((s && s.collectibles) || {}).length;
+      if (s && ((s.tier != null && s.tier > 0) || (s.altUnlocked || []).length || collCount || achCount)) {
+        applyState(s);
+        renderAll();
+        toast(t('stateSynced'));
+      } else {
+        /* compte neuf : on pousse l'état local courant */
+        return api('/api/state', { method: 'PUT', body: state }).catch(function () { /* ignore */ });
+      }
+    }).catch(function () { /* état indisponible : on garde le local */ });
+  }
+  function updateAccountBtn() {
+    var btn = $('#btn-account');
+    btn.querySelector('span').textContent = user ? user.username : t('myAccount');
+    btn.classList.toggle('is-connected', !!user);
+  }
+  function syncOptionInputs() {
+    $('#opt-miner').value = String(options.minerMk);
+    $('#opt-purity').value = options.purity;
+    $('#opt-belt').value = String(options.beltMk);
+    $('#opt-pipe').value = String(options.pipeMk);
+  }
+
+  /* ================= Ambiance WebAudio ================= */
+  var audio = null;
+  function toggleAmbiance() {
+    var btn = $('#btn-ambiance');
+    if (audio && audio.playing) {
+      audio.ctx.suspend(); audio.playing = false;
+      btn.setAttribute('aria-pressed', 'false'); btn.classList.remove('is-on');
+      return;
+    }
+    if (!audio) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      var ctx = new AC();
+      var master = ctx.createGain(); master.gain.value = 0.0;
+      var filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass'; filter.frequency.value = 900;
+      master.connect(filter); filter.connect(ctx.destination);
+      /* Nappe d'accords Am – F – C – G, oscillateurs doux en boucle */
+      var chords = [[110, 164.8, 220, 261.6], [87.3, 130.8, 174.6, 220],
+                    [98, 146.8, 196, 246.9], [82.4, 123.5, 164.8, 196]];
+      var oscs = chords[0].map(function (f) {
+        var o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+        var g = ctx.createGain(); g.gain.value = 0.16;
+        o.connect(g); g.connect(master); o.start();
+        return o;
+      });
+      var step = 0;
+      var arpNotes = [440, 523.3, 659.3, 880, 659.3, 523.3];
+      var timer = setInterval(function () {
+        if (!audio || !audio.playing) return;
+        var now = ctx.currentTime;
+        if (step % 4 === 0) {
+          var chord = chords[(step / 4) % chords.length];
+          oscs.forEach(function (o, i) {
+            o.frequency.linearRampToValueAtTime(chord[i], now + 2.5);
+          });
+        }
+        var o = ctx.createOscillator(); o.type = 'sine';
+        o.frequency.value = arpNotes[step % arpNotes.length];
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0, now);
+        g.gain.linearRampToValueAtTime(0.05, now + 0.4);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+        o.connect(g); g.connect(master); o.start(now); o.stop(now + 2.4);
+        step++;
+      }, 1400);
+      audio = { ctx: ctx, master: master, playing: false, timer: timer };
+    }
+    audio.ctx.resume();
+    audio.master.gain.cancelScheduledValues(audio.ctx.currentTime);
+    audio.master.gain.linearRampToValueAtTime(0.14, audio.ctx.currentTime + 1.2);
+    audio.playing = true;
+    btn.setAttribute('aria-pressed', 'true'); btn.classList.add('is-on');
+  }
+
+  /* ================= Intro ================= */
+  function runIntro() {
+    var intro = $('#intro');
+    if (!intro) return;
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) { intro.remove(); return; }
+    document.body.classList.add('intro-lock');
+    var canvas = $('#intro-smoke');
+    var raf = null, particles = [];
+    if (canvas && canvas.getContext) {
+      var ctx = canvas.getContext('2d');
+      function resize() { canvas.width = intro.clientWidth; canvas.height = intro.clientHeight; }
+      resize();
+      for (var i = 0; i < 46; i++) particles.push({
+        x: Math.random(), y: 0.55 + Math.random() * 0.5,
+        r: 24 + Math.random() * 70, vy: 0.0006 + Math.random() * 0.0016,
+        vx: (Math.random() - 0.5) * 0.0006, a: 0.05 + Math.random() * 0.13
+      });
+      var start = performance.now();
+      (function draw(now) {
+        var elapsed = now - start;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(function (p) {
+          p.y -= p.vy; p.x += p.vx;
+          if (p.y < -0.15) { p.y = 1.1; p.x = Math.random(); }
+          var grad = ctx.createRadialGradient(
+            p.x * canvas.width, p.y * canvas.height, 0,
+            p.x * canvas.width, p.y * canvas.height, p.r);
+          grad.addColorStop(0, 'rgba(200,205,215,' + p.a + ')');
+          grad.addColorStop(1, 'rgba(200,205,215,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(p.x * canvas.width, p.y * canvas.height, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        if (elapsed < 2400) raf = requestAnimationFrame(draw);
+      })(start);
+    }
+    var done = false;
+    function finish() {
+      if (done) return; done = true;
+      if (raf) cancelAnimationFrame(raf);
+      intro.classList.add('is-done');
+      document.body.classList.remove('intro-lock');
+      setTimeout(function () { intro.remove(); }, 450);
+    }
+    intro.addEventListener('click', finish);
+    intro.addEventListener('keydown', finish);
+    setTimeout(finish, 2150);
+  }
+
+  /* ================= Navigation / i18n statique ================= */
+  var VIEWS = ['calc', 'map', 'alt', 'progress', 'achievements', 'about'];
+  function switchView(view) {
+    if (VIEWS.indexOf(view) < 0) view = 'calc';
+    currentView = view;
+    VIEWS.forEach(function (v) { $('#view-' + v).hidden = v !== view; });
+    $$('.drawer-link').forEach(function (b) {
+      b.classList.toggle('is-active', b.dataset.view === view);
+    });
+    if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+    if (view === 'map') renderMap();
+    if (view === 'calc' && currentTab === 'schema') renderDiagram();
+    window.scrollTo({ top: 0 });
+  }
+  function applyStaticI18n() {
+    $$('[data-i18n]').forEach(function (el) { el.textContent = t(el.dataset.i18n); });
+    $$('[data-i18n-ph]').forEach(function (el) { el.placeholder = t(el.dataset.i18nPh); });
+    document.title = 'Satisfactory — ' + t('calculator');
+    $('#lang-select').value = window.I18N.lang;
+    updateAccountBtn();
+  }
+  function renderAll() {
+    applyStaticI18n();
+    renderPlans();
+    recalc();
+    renderAlt();
+    renderMaterials();
+    renderProgress();
+    renderAchievements();
+    renderAbout();
+    if (currentView === 'map') renderMap();
+  }
+
+  /* ================= Initialisation ================= */
+  function init() {
+    loadData();
+    window.I18N.setLang(window.I18N.detect());
+    /* objet par défaut : plaque de fer si présente, sinon premier objet sélectionnable */
+    var first = ITEM_BY_ID['iron-plate'] || ITEMS.filter(function (it) { return it.selectable; })[0] || ITEMS[0];
+    if (first) plans[0].itemId = first.id;
+
+    runIntro();
+    applyStaticI18n();
+    renderPlans(); recalc(); renderAlt(); renderMaterials();
+    renderProgress(); renderAchievements(); renderAbout();
+
+    var initial = (location.hash || '#calc').slice(1);
+    switchView(VIEWS.indexOf(initial) >= 0 ? initial : 'calc');
+
+    /* Menu hamburger */
+    var drawer = $('#drawer'), scrim = $('#drawer-scrim'), menuBtn = $('#btn-menu');
+    function setDrawer(open) {
+      drawer.classList.toggle('is-open', open);
+      drawer.setAttribute('aria-hidden', String(!open));
+      menuBtn.setAttribute('aria-expanded', String(open));
+      scrim.hidden = !open;
+    }
+    menuBtn.addEventListener('click', function () { setDrawer(!drawer.classList.contains('is-open')); });
+    $('#btn-drawer-close').addEventListener('click', function () { setDrawer(false); });
+    scrim.addEventListener('click', function () { setDrawer(false); });
+    $$('.drawer-link').forEach(function (b) {
+      b.addEventListener('click', function () { switchView(b.dataset.view); setDrawer(false); });
+    });
+    $('#logo').addEventListener('click', function (ev) { ev.preventDefault(); switchView('calc'); });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { setDrawer(false); closeAccount(); }
+    });
+
+    /* Langue */
+    $('#lang-select').addEventListener('change', function (ev) {
+      window.I18N.setLang(ev.target.value);
+      renderAll();
+      if (!$('#account-modal').hidden) renderAccount();
+    });
+
+    /* Calculateur */
+    $('#btn-add-plan').addEventListener('click', function () {
+      if (plans.length >= MAX_PLANS) return;
+      plans.push({ itemId: plans[0].itemId, rate: 30 });
+      renderPlans(); recalc();
+    });
+    [['#opt-miner', 'minerMk', true], ['#opt-belt', 'beltMk', true], ['#opt-pipe', 'pipeMk', true],
+     ['#opt-purity', 'purity', false]].forEach(function (cfg) {
+      $(cfg[0]).addEventListener('change', function (ev) {
+        options[cfg[1]] = cfg[2] ? parseInt(ev.target.value, 10) : ev.target.value;
+        recalc();
+      });
+    });
+    $$('#view-calc .tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        currentTab = tab.dataset.tab;
+        $$('#view-calc .tab').forEach(function (x) {
+          x.classList.toggle('is-active', x === tab);
+          x.setAttribute('aria-selected', String(x === tab));
+        });
+        $('#tab-schema').hidden = currentTab !== 'schema';
+        $('#tab-detail').hidden = currentTab !== 'detail';
+        if (currentTab === 'schema') renderDiagram();
+      });
+    });
+
+    /* Recettes alternatives / matériaux */
+    $('#alt-search').addEventListener('input', renderAlt);
+    $('#mat-search').addEventListener('input', renderMaterials);
+
+    /* Progression : export / import */
+    $('#btn-copy-code').addEventListener('click', function () {
+      updateExportCode();
+      copyText($('#export-code').value, function () {
+        $('#export-msg').textContent = t('codeCopied');
+      });
+    });
+    $('#btn-import-code').addEventListener('click', function () {
+      try {
+        importCode($('#import-code').value);
+        $('#export-msg').textContent = t('codeImported');
+      } catch (e) {
+        $('#export-msg').textContent = t('codeInvalid');
+      }
+    });
+
+    /* Succès : plateformes */
+    $$('#view-achievements .tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        achPlatform = tab.dataset.platform;
+        $$('#view-achievements .tab').forEach(function (x) {
+          x.classList.toggle('is-active', x === tab);
+          x.setAttribute('aria-selected', String(x === tab));
+        });
+        renderAchievements();
+      });
+    });
+
+    /* Compte */
+    $('#btn-account').addEventListener('click', openAccount);
+    $('#btn-account-close').addEventListener('click', closeAccount);
+    $('#account-modal').addEventListener('click', function (ev) {
+      if (ev.target === ev.currentTarget) closeAccount();
+    });
+    api('/api/me').then(function (data) {
+      var name = data && ((data.user && data.user.username) || data.username);
+      if (name) {
+        user = { username: name };
+        return afterLogin();
+      }
+    }).catch(function () { /* invité */ });
+
+    /* Ambiance + pied de page */
+    $('#btn-ambiance').addEventListener('click', toggleAmbiance);
+    $('#btn-copy-discord').addEventListener('click', function () {
+      copyText('tintin_001', function () { toast(t('copied')); });
+    });
+  }
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+    ta.remove();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

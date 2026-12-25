@@ -1,0 +1,17 @@
+# Configuration Cloudflare Pages — Calculateur Satisfactory
+# Voir README.md pour le guide pas à pas.
+
+name = "satisfactory-calculateur"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "public"
+
+# Base de données D1.
+# IMPORTANT : remplace database_id ci-dessous par l'identifiant de TA base
+# « satisfactory » (Cloudflare > Workers & Pages > D1 > satisfactory >
+# l'identifiant est affiché en haut de la page de la base).
+# Ce n'est pas un secret, il peut rester dans le dépôt GitHub.
+# Le nom du binding doit rester exactement "DB" : c'est celui que le code utilise.
+[[d1_databases]]
+binding = "DB"
+database_name = "satisfactory"
+database_id = "00000000-0000-0000-0000-000000000000"

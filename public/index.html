@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<meta name="description" content="Calculateur Satisfactory fan-made : plans d'usine, schéma de production, carte, bestiaire, recettes alternatives, progression et succès.">
+<title>Satisfactory — Calculateur</title>
+<link rel="icon" href="img/icons/somersloop.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- ===== Animation d'ouverture : portes d'usine + écrou ===== -->
+<div id="intro" role="button" aria-label="Passer l'introduction" tabindex="0">
+  <canvas id="intro-smoke" aria-hidden="true"></canvas>
+  <div class="intro-door intro-door-left" aria-hidden="true"></div>
+  <div class="intro-door intro-door-right" aria-hidden="true"></div>
+  <div class="intro-nut" aria-hidden="true">
+    <div class="nut-half nut-top">
+      <svg viewBox="0 0 200 200"><polygon points="100,6 181,53 181,147 100,194 19,147 19,53" class="nut-body"/><circle cx="100" cy="100" r="42" class="nut-hole"/></svg>
+    </div>
+    <div class="nut-half nut-bottom">
+      <svg viewBox="0 0 200 200"><polygon points="100,6 181,53 181,147 100,194 19,147 19,53" class="nut-body"/><circle cx="100" cy="100" r="42" class="nut-hole"/></svg>
+    </div>
+  </div>
+  <div class="intro-title" aria-hidden="true">
+    <span class="intro-title-small" data-i18n="calculatorUpper">CALCULATEUR</span>
+    <span class="intro-title-big">SATISFACTORY</span>
+  </div>
+  <p class="intro-skip" data-i18n="clickToSkip">Cliquer pour passer</p>
+</div>
+
+<!-- ===== Barre supérieure ===== -->
+<header id="topbar">
+  <button id="btn-menu" class="icon-btn" aria-label="Menu" aria-expanded="false" aria-controls="drawer">☰</button>
+  <a id="logo" href="#calc" aria-label="Satisfactory">
+    <span class="logo-small" data-i18n="calculatorUpper">CALCULATEUR</span>
+    <span class="logo-big">SATISFACTORY</span>
+    <span class="logo-bar" aria-hidden="true"></span>
+  </a>
+  <div class="topbar-actions">
+    <span class="ambiance-wrap">
+      <button id="btn-ambiance" class="pill-btn" aria-pressed="false"><span aria-hidden="true">♪</span> <span data-i18n="ambiance">Ambiance</span></button>
+      <a class="ambiance-link" href="https://youtu.be/wkG1ocy3vOs" target="_blank" rel="noopener noreferrer" title="YouTube" aria-label="YouTube">↗</a>
+    </span>
+    <button id="btn-account" class="pill-btn pill-btn-accent"><span data-i18n="myAccount">Mon compte</span></button>
+  </div>
+</header>
+
+<!-- ===== Menu latéral ===== -->
+<div id="drawer-scrim" hidden></div>
+<nav id="drawer" aria-label="Menu" aria-hidden="true">
+  <div class="drawer-head">
+    <span class="drawer-title">SATISFACTORY</span>
+    <button id="btn-drawer-close" class="icon-btn" aria-label="Fermer">✕</button>
+  </div>
+  <ul class="drawer-nav">
+    <li><button class="drawer-link" data-view="calc"><span class="drawer-ico" aria-hidden="true">⚙</span><span data-i18n="calculator">Calculateur</span></button></li>
+    <li><button class="drawer-link" data-view="map"><span class="drawer-ico" aria-hidden="true">🗺</span><span data-i18n="mapBestiary">Carte &amp; bestiaire</span></button></li>
+    <li><button class="drawer-link" data-view="alt"><span class="drawer-ico" aria-hidden="true">🧪</span><span data-i18n="altRecipes">Recettes alternatives</span></button></li>
+    <li><button class="drawer-link" data-view="progress"><span class="drawer-ico" aria-hidden="true">📈</span><span data-i18n="myProgress">Ma progression</span></button></li>
+    <li><button class="drawer-link" data-view="achievements"><span class="drawer-ico" aria-hidden="true">🏆</span><span data-i18n="achievements">Succès &amp; trophées</span></button></li>
+  </ul>
+  <div class="drawer-lang">
+    <label for="lang-select" data-i18n="language">Langue</label>
+    <select id="lang-select">
+      <option value="fr">Français</option>
+      <option value="en">English</option>
+      <option value="es">Español</option>
+      <option value="ar">العربية</option>
+      <option value="sq">Shqip</option>
+    </select>
+  </div>
+  <div class="drawer-foot">
+    <button class="drawer-link" data-view="about"><span class="drawer-ico" aria-hidden="true">ℹ</span><span data-i18n="about">À propos</span></button>
+  </div>
+</nav>
+
+<main id="main">
+
+  <!-- ===== Calculateur ===== -->
+  <section id="view-calc" class="view">
+    <h1 class="view-title" data-i18n="calculator">Calculateur</h1>
+    <div id="plans"></div>
+    <button id="btn-add-plan" class="btn btn-ghost"><span aria-hidden="true">＋</span> <span data-i18n="addPlan">Ajouter un plan</span></button>
+
+    <details id="advanced" class="panel">
+      <summary data-i18n="advancedSettings">Réglages avancés</summary>
+      <div class="advanced-grid">
+        <label><span data-i18n="minerMk">Foreuse</span>
+          <select id="opt-miner"><option value="1">Mk.1</option><option value="2">Mk.2</option><option value="3" selected>Mk.3</option></select>
+        </label>
+        <label><span data-i18n="purity">Pureté des gisements</span>
+          <select id="opt-purity">
+            <option value="impure" data-i18n="impure">Impure</option>
+            <option value="normal" selected data-i18n="normal">Normale</option>
+            <option value="pure" data-i18n="pure">Pure</option>
+          </select>
+        </label>
+        <label><span data-i18n="beltMk">Convoyeur</span>
+          <select id="opt-belt"><option value="1">Mk.1</option><option value="2">Mk.2</option><option value="3">Mk.3</option><option value="4">Mk.4</option><option value="5" selected>Mk.5</option><option value="6">Mk.6</option></select>
+        </label>
+        <label><span data-i18n="pipeMk">Tuyau</span>
+          <select id="opt-pipe"><option value="1">Mk.1</option><option value="2" selected>Mk.2</option></select>
+        </label>
+      </div>
+      <h3 class="sub-title" data-i18n="altForSteps">Recettes alternatives par étape</h3>
+      <p class="hint" data-i18n="altForStepsHint">Choisissez la recette de chaque étape, produit final compris. Seules les recettes débloquées dans l'onglet « Recettes alternatives » sont proposées.</p>
+      <div id="alt-choices"></div>
+    </details>
+
+    <div class="tabs" role="tablist">
+      <button class="tab is-active" data-tab="schema" role="tab" aria-selected="true" data-i18n="schema">Schéma</button>
+      <button class="tab" data-tab="detail" role="tab" aria-selected="false" data-i18n="detail">Détail</button>
+    </div>
+    <div id="tab-schema" class="tab-panel">
+      <div id="diagram-wrap"></div>
+    </div>
+    <div id="tab-detail" class="tab-panel" hidden>
+      <div id="detail-wrap"></div>
+    </div>
+  </section>
+
+  <!-- ===== Carte & bestiaire ===== -->
+  <section id="view-map" class="view" hidden>
+    <h1 class="view-title" data-i18n="mapBestiary">Carte &amp; bestiaire</h1>
+    <div id="map-wrap"></div>
+  </section>
+
+  <!-- ===== Recettes alternatives ===== -->
+  <section id="view-alt" class="view" hidden>
+    <h1 class="view-title" data-i18n="altRecipes">Recettes alternatives</h1>
+    <div class="toolbar">
+      <input id="alt-search" type="search" data-i18n-ph="searchRecipe" placeholder="Rechercher une recette…">
+      <span id="alt-counters" class="counters"></span>
+    </div>
+    <div id="alt-list"></div>
+    <h2 class="sub-title" data-i18n="materialsGallery">Galerie des matériaux</h2>
+    <div class="toolbar">
+      <input id="mat-search" type="search" data-i18n-ph="searchItem" placeholder="Rechercher un objet…">
+    </div>
+    <div id="materials-grid" class="materials-grid"></div>
+  </section>
+
+  <!-- ===== Ma progression ===== -->
+  <section id="view-progress" class="view" hidden>
+    <h1 class="view-title" data-i18n="myProgress">Ma progression</h1>
+    <p class="hint" data-i18n="tierHint">Indiquez votre palier actuel : le calculateur ne proposera que les objets débloqués jusqu'à ce palier.</p>
+    <div id="tier-grid" class="tier-grid"></div>
+    <div class="panel">
+      <h3 class="sub-title" data-i18n="exportImport">Export / import de la progression</h3>
+      <p class="hint" data-i18n="exportImportHint">Sans compte, copiez ce code pour sauvegarder palier, recettes débloquées, succès et collectibles, puis collez-le pour les restaurer.</p>
+      <textarea id="export-code" rows="3" readonly></textarea>
+      <div class="btn-row">
+        <button id="btn-copy-code" class="btn btn-ghost" data-i18n="copyCode">Copier le code</button>
+      </div>
+      <textarea id="import-code" rows="3" data-i18n-ph="pasteCode" placeholder="Collez un code ici…"></textarea>
+      <div class="btn-row">
+        <button id="btn-import-code" class="btn" data-i18n="importCode">Importer</button>
+      </div>
+      <p id="export-msg" class="msg" role="status"></p>
+    </div>
+  </section>
+
+  <!-- ===== Succès ===== -->
+  <section id="view-achievements" class="view" hidden>
+    <h1 class="view-title" data-i18n="achievements">Succès &amp; trophées</h1>
+    <div class="tabs" role="tablist">
+      <button class="tab is-active" data-platform="pc" role="tab" aria-selected="true">PC</button>
+      <button class="tab" data-platform="ps5" role="tab" aria-selected="false">PS5</button>
+    </div>
+    <p id="ach-counters" class="counters"></p>
+    <div id="ach-list" class="ach-list"></div>
+  </section>
+
+  <!-- ===== À propos ===== -->
+  <section id="view-about" class="view" hidden>
+    <h1 class="view-title" data-i18n="about">À propos</h1>
+    <div class="panel">
+      <h2 class="sub-title" data-i18n="patchNews">Patch &amp; actualités</h2>
+      <div id="patch-content"></div>
+    </div>
+    <div class="panel">
+      <h2 class="sub-title" data-i18n="sources">Sources</h2>
+      <div id="sources-content"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ===== Compte (modale) ===== -->
+<div id="account-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="account-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="account-title" data-i18n="myAccount">Mon compte</h2>
+      <button id="btn-account-close" class="icon-btn" aria-label="Fermer">✕</button>
+    </div>
+    <div id="account-body"></div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<footer id="footer">
+  <p class="footer-contact">
+    <span data-i18n="contact">Contact</span> : Discord <strong id="discord-tag">@tintin_001</strong>
+    <button id="btn-copy-discord" class="btn btn-small btn-ghost" data-i18n="copy">Copier</button>
+  </p>
+  <p class="footer-legal" data-i18n="fanMade">Site fan-made, non affilié à Coffee Stain Studios. Satisfactory est une marque de Coffee Stain Studios.</p>
+  <p class="footer-legal"><a href="/conditions">Conditions d'utilisation</a> · <a href="/confidentialite">Politique de confidentialité</a></p>
+</footer>
+
+<!-- Données + moteur (fournis par les autres agents), puis i18n, vues, application -->
+<script src="js/data-items.js"></script>
+<script src="js/data-recipes.js"></script>
+<script src="js/data-alt.js"></script>
+<script src="js/data-world.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/diagram.js"></script>
+<script src="js/map.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
