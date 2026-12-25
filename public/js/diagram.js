@@ -217,6 +217,213 @@
     return c ? sum / c : (node.row || 0);
   }
 
+  /* ================= Export PNG « plan d'architecte » (blueprint) =================
+     Fond bleu, grille + petites croix, traits blancs, cartouche titre,
+     coût de construction et adresse du site. Le site garde son thème ;
+     seul l'export change de style. */
+  var SITE_ADDRESS = 'satisfactory-calculateur.pages.dev';
+  function slugify(str) {
+    return String(str || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'plan';
+  }
+  function exportFilename(plans) {
+    var parts = (plans || []).filter(function (p) { return p && p.name; }).map(function (p) {
+      var rate = p.rate != null ? '-' + String(Math.round(p.rate * 100) / 100).replace('.', '-') + '-min' : '';
+      return slugify(p.name) + rate;
+    });
+    var base = 'satisfactory-' + (parts.length ? parts.join('-et-') : 'schema');
+    if (base.length > 90) base = base.slice(0, 90).replace(/-+$/, '');
+    return base + '.png';
+  }
+  /* Échelle nette (x2) plafonnée pour les gros schémas et Safari iOS. */
+  function exportScale(w, h) {
+    var MAX_DIM = 8192, MAX_PIXELS = 16000000;
+    var s = Math.min(2, MAX_DIM / Math.max(w, h), Math.sqrt(MAX_PIXELS / (w * h)));
+    return Math.max(0.25, s);
+  }
+  function escXml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  /* Sérialise un nœud SVG du DOM (marche aussi sur le mini-DOM des tests).
+     iconData : { hrefOrigine: dataURI | null } — null = icône retirée. */
+  function serializeSvgNode(node, iconData) {
+    if (!node || !node.tagName) return '';
+    var tag = String(node.tagName).toLowerCase();
+    var attrs = node.attrs || {};
+    if (!node.attrs && node.attributes) {
+      attrs = {};
+      for (var i = 0; i < node.attributes.length; i++)
+        attrs[node.attributes[i].name] = node.attributes[i].value;
+    }
+    if (tag === 'image' && iconData && Object.prototype.hasOwnProperty.call(iconData, attrs.href)) {
+      if (!iconData[attrs.href]) return '';
+      attrs = Object.assign({}, attrs, { href: iconData[attrs.href] });
+    }
+    var out = '<' + tag;
+    Object.keys(attrs).forEach(function (k) {
+      if (attrs[k] == null) return;
+      out += ' ' + k + '="' + escXml(attrs[k]) + '"';
+    });
+    var children = node.children || node.childNodes || [];
+    var inner = '';
+    if (tag === 'title' || tag === 'text') inner = escXml(node.textContent || '');
+    else for (var j = 0; j < children.length; j++) inner += serializeSvgNode(children[j], iconData);
+    return out + '>' + inner + '</' + tag + '>';
+  }
+  function wrapLines(text, font, maxW) {
+    var words = String(text || '').split(/\s+/).filter(Boolean), lines = [], cur = '';
+    words.forEach(function (w) {
+      var trial = cur ? cur + ' ' + w : w;
+      if (textWidth(trial, font) <= maxW || !cur) cur = trial;
+      else { lines.push(cur); cur = w; }
+    });
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+  var BLUEPRINT_CSS = [
+    'text { font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }',
+    '.diagram-edge { fill: none; stroke: #ffffff; stroke-width: 2; opacity: .92; }',
+    '.diagram-arrowhead { fill: #ffffff; }',
+    '.diagram-label rect { fill: #1d4e89; stroke: rgba(255,255,255,.85); stroke-width: 1; }',
+    '.diagram-label text { fill: #ffffff; font-size: 11.5px; font-weight: 700; }',
+    '.diagram-label-leader { fill: none; stroke: rgba(255,255,255,.7); stroke-width: 1; stroke-dasharray: 3 3; }',
+    '.diagram-node rect { fill: rgba(255,255,255,.09); stroke: #ffffff; stroke-width: 1.8; }',
+    '.diagram-node.is-raw rect { fill: rgba(255,255,255,.05); stroke: rgba(255,255,255,.85); stroke-dasharray: 6 4; }',
+    '.diagram-node.is-final rect { fill: rgba(140,255,170,.16); stroke: #c9ffd6; stroke-width: 2.8; stroke-dasharray: none; }',
+    '.diagram-node-name { fill: #ffffff; font-size: 14px; font-weight: 700; }',
+    '.diagram-node-sub { fill: rgba(255,255,255,.88); font-size: 12px; }',
+    '.diagram-node-power { fill: #ffe9a8; font-size: 11.5px; font-weight: 600; }',
+    '.diagram-initials-bg { fill: rgba(255,255,255,.9); }',
+    '.diagram-initials { fill: #173f73; font-size: 13px; font-weight: 800; }'
+  ].join('\n');
+  /* Construit le SVG blueprint complet (chaîne). o = { worldInner, bounds,
+     titleLines, subtitle, planLabel, dateLabel, costTitle, costItems
+     [{name, amountText, icon}], costNotes, siteAddress } */
+  function blueprintSvg(o) {
+    var PADX = 44;
+    var width = Math.max(780, Math.ceil(o.bounds.width) + PADX * 2);
+    var innerW = width - PADX * 2;
+    var logoSize = o.logo ? 104 : 0;
+    var titleLines = [];
+    (o.titleLines || []).forEach(function (line) {
+      wrapLines(line, '700 27px system-ui, sans-serif', innerW - 36 - (logoSize ? logoSize + 18 : 0))
+        .forEach(function (l) { titleLines.push(l); });
+    });
+    if (!titleLines.length) titleLines = ['Satisfactory'];
+    var headerH = Math.max(40 + titleLines.length * 34 + (o.subtitle ? 30 : 8), logoSize ? logoSize + 24 : 0);
+    var diagramY = 28 + headerH + 26;
+    var diagramH = Math.ceil(o.bounds.height);
+    /* Cartouche coût de construction : puces icône + quantité, en rangées. */
+    var chips = [], chipRows = [], row = [], rowW = 0;
+    (o.costItems || []).forEach(function (it) {
+      var label = '× ' + it.amountText + '  ' + it.name;
+      var w = Math.ceil(textWidth(label, '600 15px system-ui, sans-serif')) + 56;
+      if (row.length && rowW + 10 + w > innerW) { chipRows.push(row); row = []; rowW = 0; }
+      var chip = { label: label, icon: it.icon || null, w: w, x: rowW ? rowW + 10 : 0 };
+      row.push(chip); chips.push(chip); rowW = chip.x + w;
+    });
+    if (row.length) chipRows.push(row);
+    var noteLines = [];
+    (o.costNotes || []).forEach(function (note) {
+      wrapLines(note, '13px system-ui, sans-serif', innerW - 8)
+        .forEach(function (l) { noteLines.push(l); });
+    });
+    var costH = chipRows.length
+      ? 44 + chipRows.length * 48 + noteLines.length * 19 + 14 : 0;
+    var costY = diagramY + diagramH + 22;
+    var footerY = costY + costH + 18;
+    var height = footerY + 46;
+    var dx = PADX + Math.max(0, (innerW - o.bounds.width) / 2) - o.bounds.x;
+    var dy = diagramY - o.bounds.y;
+
+    var s = '';
+    s += '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
+      '" viewBox="0 0 ' + width + ' ' + height + '">';
+    s += '<defs>'
+      + '<linearGradient id="bp-bg" x1="0" y1="0" x2="1" y2="1">'
+      + '<stop offset="0" stop-color="#27619f"/><stop offset="1" stop-color="#173f73"/></linearGradient>'
+      + '<pattern id="bp-grid" width="28" height="28" patternUnits="userSpaceOnUse">'
+      + '<path d="M28,0 H0 V28" fill="none" stroke="rgba(255,255,255,.13)" stroke-width="1"/>'
+      + '<path d="M14,9 V19 M9,14 H19" stroke="rgba(255,255,255,.28)" stroke-width="1"/></pattern>'
+      + '<pattern id="bp-grid-major" width="140" height="140" patternUnits="userSpaceOnUse">'
+      + '<path d="M140,0 H0 V140" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1"/></pattern>'
+      + '<marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">'
+      + '<path d="M0,0 L10,5 L0,10 z" class="diagram-arrowhead"/></marker>'
+      + '</defs>';
+    s += '<style>' + BLUEPRINT_CSS + '</style>';
+    s += '<rect x="0" y="0" width="' + width + '" height="' + height + '" fill="url(#bp-bg)"/>';
+    s += '<rect x="0" y="0" width="' + width + '" height="' + height + '" fill="url(#bp-grid)"/>';
+    s += '<rect x="0" y="0" width="' + width + '" height="' + height + '" fill="url(#bp-grid-major)"/>';
+    /* Cadre fin + coins marqués, esprit plan d'architecte. */
+    s += '<rect x="14" y="14" width="' + (width - 28) + '" height="' + (height - 28) +
+      '" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="2"/>';
+    [[14, 14, 1, 1], [width - 14, 14, -1, 1], [14, height - 14, 1, -1], [width - 14, height - 14, -1, -1]]
+      .forEach(function (c) {
+        s += '<path d="M' + (c[0] + 34 * c[2]) + ',' + c[1] + ' H' + c[0] + ' V' + (c[1] + 34 * c[3]) +
+          '" fill="none" stroke="#ffffff" stroke-width="5"/>';
+      });
+    /* Cartouche titre. */
+    s += '<rect x="28" y="28" width="' + (width - 56) + '" height="' + headerH +
+      '" fill="rgba(10,35,70,.35)" stroke="#ffffff" stroke-width="2"/>';
+    s += '<rect x="28" y="28" width="8" height="' + headerH + '" fill="#fa9549"/>';
+    s += '<text x="54" y="58" fill="rgba(255,255,255,.75)" font-size="13" font-weight="700" letter-spacing="4">' +
+      escXml(o.planLabel || 'PLAN') + '</text>';
+    if (o.dateLabel)
+      s += '<text x="' + (width - 54 - (logoSize ? logoSize + 16 : 0)) + '" y="58" text-anchor="end" fill="rgba(255,255,255,.75)" font-size="13">' +
+        escXml(o.dateLabel) + '</text>';
+    if (o.logo) {
+      var logoX = width - 28 - 12 - logoSize, logoY = 28 + (headerH - logoSize) / 2;
+      s += '<rect x="' + (logoX - 3) + '" y="' + (logoY - 3) + '" width="' + (logoSize + 6) +
+        '" height="' + (logoSize + 6) + '" rx="14" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="2"/>';
+      s += '<image x="' + logoX + '" y="' + logoY + '" width="' + logoSize + '" height="' + logoSize +
+        '" href="' + escXml(o.logo) + '" preserveAspectRatio="xMidYMid slice"/>';
+    }
+    titleLines.forEach(function (line, i) {
+      s += '<text x="54" y="' + (94 + i * 34) + '" fill="#ffffff" font-size="27" font-weight="700">' +
+        escXml(line) + '</text>';
+    });
+    if (o.subtitle)
+      s += '<text x="54" y="' + (94 + titleLines.length * 34) + '" fill="#ffe9a8" font-size="17" font-weight="600">' +
+        escXml(o.subtitle) + '</text>';
+    /* Schéma. */
+    s += '<g transform="translate(' + dx + ',' + dy + ')">' + (o.worldInner || '') + '</g>';
+    /* Coût de construction. */
+    if (chipRows.length) {
+      s += '<rect x="28" y="' + costY + '" width="' + (width - 56) + '" height="' + costH +
+        '" fill="rgba(10,35,70,.35)" stroke="rgba(255,255,255,.85)" stroke-width="1.6"/>';
+      s += '<text x="54" y="' + (costY + 32) + '" fill="#ffffff" font-size="18" font-weight="700" letter-spacing="1">' +
+        escXml(o.costTitle || '') + '</text>';
+      chipRows.forEach(function (r, ri) {
+        var y = costY + 46 + ri * 48;
+        r.forEach(function (chip) {
+          var x = PADX + chip.x;
+          s += '<rect x="' + x + '" y="' + y + '" width="' + chip.w + '" height="38" rx="6" ' +
+            'fill="rgba(255,255,255,.10)" stroke="rgba(255,255,255,.8)" stroke-width="1.2"/>';
+          if (chip.icon)
+            s += '<image x="' + (x + 7) + '" y="' + (y + 5) + '" width="28" height="28" href="' +
+              escXml(chip.icon) + '" preserveAspectRatio="xMidYMid meet"/>';
+          s += '<text x="' + (x + 42) + '" y="' + (y + 25) + '" fill="#ffffff" font-size="15" font-weight="600">' +
+            escXml(chip.label) + '</text>';
+        });
+      });
+      noteLines.forEach(function (line, i) {
+        s += '<text x="54" y="' + (costY + 46 + chipRows.length * 48 + 16 + i * 19) +
+          '" fill="rgba(255,255,255,.78)" font-size="13">' + escXml(line) + '</text>';
+      });
+    }
+    /* Pied de page : adresse du site. */
+    s += '<line x1="28" y1="' + footerY + '" x2="' + (width - 28) + '" y2="' + footerY +
+      '" stroke="rgba(255,255,255,.6)" stroke-width="1"/>';
+    s += '<text x="' + (width / 2) + '" y="' + (footerY + 30) + '" text-anchor="middle" ' +
+      'fill="#ffffff" font-size="16" font-weight="700" letter-spacing="1">' +
+      escXml(o.siteAddress || SITE_ADDRESS) + '</text>';
+    s += '</svg>';
+    return { svg: s, width: width, height: height };
+  }
+
   function render(container, result, ctx) {
     container.innerHTML = '';
     var g = normalize(result, ctx);
@@ -268,6 +475,10 @@
       redrawEdges(); notifyPositions(); fit();
     });
     btns.appendChild(resetBtn);
+    var exportBtn = document.createElement('button');
+    exportBtn.className = 'btn btn-small'; exportBtn.textContent = '🖼 ' + ctx.t('exportImage');
+    exportBtn.addEventListener('click', function () { exportPng(exportBtn); });
+    btns.appendChild(exportBtn);
     toolbar.appendChild(btns);
     container.appendChild(toolbar);
 
@@ -332,7 +543,7 @@
         var x1 = e.from.x + BOX_W, y1 = e.y1;
         var x2 = e.to.x, y2 = e.y2;
         var d, lx, ly;
-        if (x2 - x1 >= 70) {
+        if (x2 - x1 >= 70 && e.to.depth - e.from.depth === 1) {
           /* Sens normal : coude orthogonal dans le couloir entre boîtes. */
           var midX = (x1 + x2) / 2 + (e.laneOffset || 0);
           midX = Math.max(x1 + 18, Math.min(x2 - 18, midX));
@@ -445,6 +656,15 @@
       });
       /* Marge pour les couloirs de retour et les étiquettes. */
       return { x: minX - PAD, y: minY - PAD - 40, width: (maxX - minX) + PAD * 2, height: (maxY - minY) + PAD * 2 + 80 };
+    }
+    /* Cadre d'export resserré sur les boîtes (+ couloirs/étiquettes). */
+    function exportBounds() {
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      g.nodes.forEach(function (n) {
+        minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + BOX_W); maxY = Math.max(maxY, n.y + BOX_H);
+      });
+      return { x: minX - 40, y: minY - 78, width: (maxX - minX) + 80, height: (maxY - minY) + 156 };
     }
     function fit() {
       var r = viewport.getBoundingClientRect();
@@ -562,6 +782,127 @@
     viewport.addEventListener('pointercancel', endPointer);
     viewport.addEventListener('dblclick', fit);
 
+
+    /* Export PNG blueprint : SVG autonome (styles + icônes en data URI),
+       dessiné sur canvas x2 plafonné, téléchargement ou partage natif iOS. */
+    var iconDataCache = {};
+    function iconToDataUri(href) {
+      if (!href) return Promise.resolve(null);
+      if (/^data:/.test(href)) return Promise.resolve(href);
+      if (iconDataCache[href]) return iconDataCache[href];
+      iconDataCache[href] = fetch(href).then(function (res) {
+        if (!res.ok) throw new Error('icon ' + res.status);
+        return res.blob();
+      }).then(function (blob) {
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () { resolve(reader.result); };
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }).catch(function () { return null; });
+      return iconDataCache[href];
+    }
+    function exportPng(btn) {
+      var info = (ctx && ctx.exportInfo) || {};
+      var plans = info.plans && info.plans.length ? info.plans
+        : g.nodes.filter(function (n) { return n.isFinal; })
+            .map(function (n) { return { name: n.name, rate: n.rate }; });
+      var power = info.totalPowerMW != null ? info.totalPowerMW
+        : (result && result.totalPowerMW != null ? result.totalPowerMW
+          : g.nodes.reduce(function (sum, n) { return sum + (n.power || 0); }, 0));
+      var cost = info.buildCost || { items: [] };
+      var hrefs = {};
+      g.nodes.forEach(function (n) { var ic = ctx.iconOf(n.item); if (ic) hrefs[ic] = true; });
+      (cost.items || []).forEach(function (it) { if (it.icon) hrefs[it.icon] = true; });
+      hrefs['img/logo-sc.png'] = true;
+      if (btn) btn.disabled = true;
+      Promise.all(Object.keys(hrefs).map(function (href) {
+        return iconToDataUri(href).then(function (data) { return [href, data]; });
+      })).then(function (pairs) {
+        var iconData = {};
+        pairs.forEach(function (pr) { iconData[pr[0]] = pr[1]; });
+        var worldInner = '';
+        for (var i = 0; i < world.children.length; i++)
+          worldInner += serializeSvgNode(world.children[i], iconData);
+        var b = exportBounds();
+        var built = blueprintSvg({
+          worldInner: worldInner, bounds: b,
+          titleLines: plans.map(function (pl) {
+            return pl.name + (pl.rate != null ? ' — ' + ctx.fmt(pl.rate) + ' ' + ctx.t('perMin') : '');
+          }),
+          subtitle: ctx.t('totalPower') + ' : ' + ctx.fmt(power) + ' ' + ctx.t('mw'),
+          planLabel: ctx.t('factoryPlan'),
+          dateLabel: new Date().toLocaleDateString(),
+          costTitle: ctx.t('buildCost'),
+          costItems: (cost.items || []).map(function (it) {
+            return { name: it.name, amountText: ctx.fmt(it.amount, 0),
+                     icon: it.icon ? iconData[it.icon] : null };
+          }),
+          costNotes: info.buildCostNotes || [],
+          siteAddress: SITE_ADDRESS,
+          logo: iconData['img/logo-sc.png'] || null
+        });
+        return svgToPngBlob(built);
+      }).then(function (blob) {
+        if (!blob) throw new Error('png vide');
+        return deliverPng(blob, exportFilename(plans));
+      }).then(function () {
+        if (ctx && ctx.toast) ctx.toast(ctx.t('exportDone'));
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return; /* partage annulé par l'utilisateur */
+        console.warn('Export PNG échoué', err);
+        if (ctx && ctx.toast) ctx.toast(ctx.t('exportError'));
+      }).then(function () { if (btn) btn.disabled = false; });
+    }
+    function svgToPngBlob(built) {
+      return new Promise(function (resolve, reject) {
+        var url = URL.createObjectURL(new Blob([built.svg], { type: 'image/svg+xml;charset=utf-8' }));
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var scale = exportScale(built.width, built.height);
+            var canvas = document.createElement('canvas');
+            canvas.width = Math.round(built.width * scale);
+            canvas.height = Math.round(built.height * scale);
+            var c2d = canvas.getContext('2d');
+            c2d.fillStyle = '#1d4e89';
+            c2d.fillRect(0, 0, canvas.width, canvas.height);
+            c2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+            URL.revokeObjectURL(url);
+            if (canvas.toBlob) canvas.toBlob(resolve, 'image/png');
+            else { /* très vieux Safari */
+              var bin = atob(canvas.toDataURL('image/png').split(',')[1]);
+              var bytes = new Uint8Array(bin.length);
+              for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              resolve(new Blob([bytes], { type: 'image/png' }));
+            }
+          } catch (e) { URL.revokeObjectURL(url); reject(e); }
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('svg illisible')); };
+        img.src = url;
+      });
+    }
+    function deliverPng(blob, filename) {
+      var file = null;
+      try { file = new File([blob], filename, { type: 'image/png' }); } catch (e) { /* File non dispo */ }
+      var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent || '');
+      if (isIOS && file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        return navigator.share({ files: [file], title: filename });
+      }
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      if ('download' in a) {
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      } else {
+        window.open(url, '_blank');
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      }
+      return Promise.resolve();
+    }
+
     requestAnimationFrame(initial);
     return { fit: fit, graph: g };
   }
@@ -570,5 +911,7 @@
     txt(grp, 31, BOX_H / 2 + 5, initials(name), 'diagram-initials', 'middle');
   }
 
-  window.Diagram = { render: render, normalize: normalize };
+  window.Diagram = { render: render, normalize: normalize,
+    _export: { slugify: slugify, exportFilename: exportFilename, exportScale: exportScale,
+               blueprintSvg: blueprintSvg, serializeSvgNode: serializeSvgNode } };
 })();

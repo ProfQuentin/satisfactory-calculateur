@@ -1510,4 +1510,32 @@ const SAT_RECIPES = {
   "powerMW": 1000
  }
 };
-if (typeof module !== 'undefined') module.exports = { SAT_MACHINES, SAT_RECIPES };
+
+/* SAT_BUILD_COSTS : coût de construction de chaque machine/extracteur,
+   recettes « inBuildGun » du wiki officiel (Template:DocsRecipes.json,
+   branche stable, récupéré le 2026-12-25), ingrédients convertis en ids
+   d'objets du site. Le pressuriseur de puits n'est pas compté par le
+   calculateur (dépend du puits exploité) : signalé dans l'interface. */
+const SAT_BUILD_COSTS = {
+ "smelter": { "iron-rod": 5, "wire": 8 },
+ "foundry": { "modular-frame": 10, "rotor": 10, "concrete": 20 },
+ "constructor": { "reinforced-iron-plate": 2, "cable": 8 },
+ "assembler": { "reinforced-iron-plate": 8, "rotor": 4, "cable": 10 },
+ "manufacturer": { "motor": 10, "modular-frame": 20, "plastic": 50, "cable": 50 },
+ "refinery": { "motor": 10, "encased-industrial-beam": 10, "steel-pipe": 30, "copper-sheet": 20 },
+ "blender": { "computer": 10, "heavy-modular-frame": 10, "motor": 20, "aluminum-casing": 50 },
+ "packager": { "steel-beam": 20, "rubber": 10, "plastic": 10 },
+ "particle-accelerator": { "turbo-motor": 10, "supercomputer": 10, "fused-modular-frame": 25, "cooling-system": 50, "quickwire": 500 },
+ "converter": { "fused-modular-frame": 10, "cooling-system": 25, "radio-control-unit": 50, "sam-fluctuator": 100 },
+ "quantum-encoder": { "turbo-motor": 20, "supercomputer": 20, "cooling-system": 50, "time-crystal": 50, "ficsite-trigon": 100 },
+ "nuclear-power-plant": { "supercomputer": 10, "heavy-modular-frame": 25, "alclad-aluminum-sheet": 100, "cable": 200, "concrete": 250 },
+ "miner-mk1": { "portable-miner": 1, "iron-plate": 10, "concrete": 10 },
+ "miner-mk2": { "portable-miner": 2, "encased-industrial-beam": 10, "steel-pipe": 20, "modular-frame": 10 },
+ "miner-mk3": { "portable-miner": 3, "steel-pipe": 50, "supercomputer": 5, "fused-modular-frame": 10, "turbo-motor": 3 },
+ "water-extractor": { "copper-sheet": 20, "reinforced-iron-plate": 10, "rotor": 10 },
+ "oil-extractor": { "motor": 15, "encased-industrial-beam": 20, "cable": 60 },
+ "resource-well-pressurizer": { "radio-control-unit": 10, "heavy-modular-frame": 25, "motor": 50, "alclad-aluminum-sheet": 50, "rubber": 100 },
+ "resource-well-extractor": { "steel-beam": 10, "aluminum-casing": 10 }
+};
+
+if (typeof module !== 'undefined') module.exports = { SAT_MACHINES, SAT_RECIPES, SAT_BUILD_COSTS };

@@ -137,9 +137,11 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
 .icon-btn-danger:hover { border-color: var(--danger); color: var(--danger); }
 #logo {
-  position: relative; display: flex; flex-direction: column; align-items: flex-start;
+  position: relative; display: flex; flex-direction: row; align-items: center; gap: .65rem;
   text-decoration: none; line-height: 1.02; padding-inline-end: 1.1rem; min-width: 0;
 }
+.logo-img { width: 44px; height: 44px; border-radius: 10px; flex: none; display: block; }
+.logo-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .logo-small {
   color: var(--accent); font-weight: 700; font-size: .68rem;
   letter-spacing: .52em; white-space: nowrap;
@@ -347,6 +349,14 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .diagram-initials-bg { fill: var(--accent); }
 .diagram-initials { fill: #1a1206; font-size: 13px; font-weight: 800; }
 
+/* Coût de construction sous le schéma */
+.build-cost { margin-top: 1rem; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: .9rem 1rem; }
+.build-cost .sub-title { margin-top: 0; }
+.build-cost-chips { display: flex; flex-wrap: wrap; gap: .45rem; }
+.build-cost-chip { display: inline-flex; align-items: center; gap: .45rem; background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: .3rem .7rem .3rem .4rem; font-weight: 600; }
+.build-cost-note { margin: .6rem 0 0; }
+.diagram-btns { flex-wrap: wrap; justify-content: flex-end; }
+
 /* Détail */
 .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .8rem; margin-bottom: 1rem; }
 .summary-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: .9rem 1rem; }
@@ -527,7 +537,8 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
   :root { --topbar-h: 58px; }
   #topbar { gap: .4rem; padding: 0 .55rem; }
   #topbar .icon-btn { width: 38px; height: 38px; font-size: 1.1rem; }
-  #logo { padding-inline-end: .55rem; flex: 1 1 auto; overflow: hidden; }
+  #logo { padding-inline-end: .55rem; flex: 1 1 auto; overflow: hidden; gap: .45rem; }
+  .logo-img { width: 34px; height: 34px; border-radius: 8px; }
   .logo-small { letter-spacing: .22em; font-size: .52rem; }
   .logo-big { font-size: 1.02rem; letter-spacing: .01em; }
   .logo-bar { width: 5px; }

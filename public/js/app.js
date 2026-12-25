@@ -33,7 +33,7 @@
   }
 
   /* ================= Données normalisées ================= */
-  var ITEMS = [], ITEM_BY_ID = {}, RECIPES = [], ALT = [], MACHINES = {}, WORLD = {};
+  var ITEMS = [], ITEM_BY_ID = {}, RECIPES = [], ALT = [], MACHINES = {}, WORLD = {}, BUILD_COSTS = {};
   var ALT_CATEGORIES = {};
   var DEFAULT_RECIPE_BY_ITEM = {}, ALT_BY_ID = {}, ALT_BY_ITEM = {};
   /* Les fichiers data déclarent des `const` globales : accessibles en nom nu,
@@ -93,7 +93,8 @@
   }
   function loadData() {
     var rawItems = readGlobal('SAT_ITEMS'), rawRecipes = readGlobal('SAT_RECIPES'),
-      rawAlt = readGlobal('SAT_ALT'), rawMachines = readGlobal('SAT_MACHINES');
+      rawAlt = readGlobal('SAT_ALT'), rawMachines = readGlobal('SAT_MACHINES'),
+      rawBuildCosts = readGlobal('SAT_BUILD_COSTS');
     /* Pont const -> window, indispensable pour engine.js */
     if (rawItems) window.SAT_ITEMS = rawItems;
     if (rawRecipes) window.SAT_RECIPES = rawRecipes;
@@ -127,6 +128,7 @@
     RECIPES = asArray(rawRecipes).map(function (r) { return normalizeRecipe(r, false); }).filter(Boolean);
     ALT = asArray(rawAlt).map(function (r) { return normalizeRecipe(r, true); }).filter(Boolean);
     WORLD = readGlobal('SAT_WORLD') || {};
+    BUILD_COSTS = rawBuildCosts || {};
     DEFAULT_RECIPE_BY_ITEM = {}; ALT_BY_ID = {}; ALT_BY_ITEM = {};
     RECIPES.forEach(function (r) {
       r.outputs.forEach(function (o) {
@@ -353,6 +355,10 @@
       var recipe = (chosenAlt && chosenAlt.usableInCalc) ? chosenAlt : DEFAULT_RECIPE_BY_ITEM[itemId];
       if (!recipe || node.isRaw && !chosenAlt || depth > 40 || seen[itemId]) {
         if (node.isRaw) {
+          node.machine = node.itemId === 'water' ? 'water-extractor'
+            : node.itemId === 'crude-oil' ? 'oil-extractor'
+            : node.itemId === 'nitrogen-gas' ? 'resource-well-extractor'
+            : 'miner-mk' + options.minerMk;
           node.machines = node.rate / (minerRate * purityFactor * ocExt);
           node.powerMW = node.machines * minerPower * Math.pow(ocExt, OC_EXP);
           node.clockPercent = options.overclockExtractors || 100;
@@ -366,6 +372,7 @@
       node.machines += machines;
       node.clockPercent = options.overclockMachines || 100;
       node.machineName = machineName(recipe);
+      node.machine = recipe.machineId || null;
       node.recipeName = recipeName(recipe);
       var machine = recipe.machineId && MACHINES[recipe.machineId];
       if (machine) node.powerMW += machines * machine.power * Math.pow(ocMach, OC_EXP);
@@ -511,12 +518,75 @@
   /* ================= Calculateur : schéma / détail / choix de recettes ================= */
   var recalcTimer = null;
   function recalcSoon() { clearTimeout(recalcTimer); recalcTimer = setTimeout(recalc, 180); }
+
+  /* Coût de construction : machines/extracteurs du plan (arrondis au
+     supérieur) x coût de construction du jeu, additionnés par matériau.
+     Éclats de puissance du boost inclus. Machine sans coût connu :
+     signalée, jamais inventée. */
+  function buildCostData() {
+    var totals = {}, unknown = [], hasWell = false;
+    if (!lastResult) return { items: [], unknown: unknown, hasWell: false };
+    (lastResult.nodes || []).forEach(function (n) {
+      var count = n.machinesRounded != null ? n.machinesRounded
+        : Math.ceil((n.machines || 0) - 1e-9);
+      if (!(count > 0)) return;
+      var machineId = n.machine || n.machineId || null;
+      if (machineId === 'resource-well-extractor') hasWell = true;
+      var cost = machineId && BUILD_COSTS[machineId];
+      if (!cost) {
+        var label = n.machineName || machineNameOf(machineId) || machineId || '?';
+        if (unknown.indexOf(label) < 0) unknown.push(label);
+        return;
+      }
+      Object.keys(cost).forEach(function (itemId) {
+        totals[itemId] = (totals[itemId] || 0) + cost[itemId] * count;
+      });
+    });
+    var shards = lastResult.totalPowerShards || 0;
+    if (shards > 0) totals['power-shard'] = (totals['power-shard'] || 0) + shards;
+    var items = Object.keys(totals).map(function (itemId) {
+      return { itemId: itemId, name: itemName(itemId), amount: totals[itemId], icon: iconOf(itemId) };
+    }).sort(function (a, b) { return b.amount - a.amount || String(a.name).localeCompare(String(b.name)); });
+    return { items: items, unknown: unknown, hasWell: hasWell };
+  }
+  function buildCostNotes(cost) {
+    var notes = [t('buildCostNote')];
+    if (cost.hasWell) notes.push(t('buildCostWellNote'));
+    if (cost.unknown.length) notes.push(t('buildCostUnknown', { names: cost.unknown.join(', ') }));
+    return notes;
+  }
+  function renderBuildCost(wrap) {
+    var cost = buildCostData();
+    if (!cost.items.length && !cost.unknown.length) return;
+    var section = h('section', 'build-cost');
+    section.appendChild(h('h3', 'sub-title', '🏗 ' + t('buildCost')));
+    var chips = h('div', 'build-cost-chips');
+    cost.items.forEach(function (it) {
+      var chip = h('span', 'build-cost-chip');
+      chip.appendChild(iconEl(it.itemId, 'icon-sm'));
+      chip.appendChild(h('span', null, it.name + ' × ' + fmt(it.amount, 0)));
+      chips.appendChild(chip);
+    });
+    section.appendChild(chips);
+    buildCostNotes(cost).forEach(function (note) {
+      section.appendChild(h('p', 'hint build-cost-note', note));
+    });
+    wrap.appendChild(section);
+  }
   function diagramCtx() {
     return {
       itemById: itemById, itemName: itemName, iconOf: iconOf, fmt: fmt, t: t,
       machineNameOf: machineNameOf,
       positions: diagramPositions,
-      onPositionsChange: function (pos) { diagramPositions = pos || {}; }
+      onPositionsChange: function (pos) { diagramPositions = pos || {}; },
+      toast: toast,
+      exportInfo: {
+        plans: plans.filter(function (p) { return p.itemId && p.rate > 0; })
+          .map(function (p) { return { name: itemName(p.itemId), rate: p.rate }; }),
+        totalPowerMW: lastResult ? lastResult.totalPowerMW : null,
+        buildCost: buildCostData(),
+        buildCostNotes: buildCostNotes(buildCostData())
+      }
     };
   }
   function recalc() {
@@ -533,6 +603,7 @@
       return;
     }
     window.Diagram.render(wrap, lastResult, diagramCtx());
+    renderBuildCost(wrap);
   }
   function renderDetail() {
     var wrap = $('#detail-wrap');
