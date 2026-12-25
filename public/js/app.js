@@ -659,7 +659,7 @@
           node.powerMW = node.machines * minerPower * Math.pow(extClock / 100, OC_EXP);
           node.clockPercent = extClock;
           node.clockCustom = nodeClocks[node.itemId] != null;
-          node.machineName = t('extraction');
+          node.machineName = machineNameOf(node.machine);
         }
         return;
       }

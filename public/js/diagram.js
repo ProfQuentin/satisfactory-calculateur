@@ -683,7 +683,11 @@
       var grp = el('g', { 'class': cls, 'data-key': n.key, transform: 'translate(' + n.x + ',' + n.y + ')' }, nodeLayer);
       n.el = grp;
       var title = el('title', null, grp);
-      title.textContent = n.name + (n.rate != null ? ' — ' + ctx.fmt(n.rate) + ' ' + ctx.t('perMin') : '');
+      title.textContent = n.name +
+        (n.rate != null ? ' — ' + ctx.fmt(n.rate) + ' ' + ctx.t('perMin') : '') +
+        (n.machines != null && n.machines > 0 && n.machineName
+          ? ' · ' + ctx.fmt(n.machines) + ' × ' + n.machineName : '') +
+        (n.power != null && n.power > 0 ? ' · ' + ctx.fmt(n.power) + ' ' + ctx.t('mw') : '');
       el('rect', { x: 0, y: 0, width: BOX_W, height: BOX_H, rx: 8 }, grp);
       var icon = ctx.iconOf(n.item);
       if (icon) {
@@ -698,18 +702,24 @@
         tEl.setAttribute('font-size', wrapped.size);
       });
       var subY = wrapped.lines.length > 1 ? 58 : 50;
+      /* Lisibilité : le débit seul sur sa ligne (avec le rôle du bloc),
+         puis le nombre de machines COLLÉ au nom de la machine, puissance
+         ensuite : « 480 /min » / « 16 × Haut fourneau · 64 MW ». */
       var sub = [];
       if (n.rate != null) sub.push(ctx.fmt(n.rate) + ' ' + ctx.t('perMin'));
-      if (n.machines != null && n.machines > 0) sub.push('× ' + ctx.fmt(n.machines));
       if (n.isRaw) sub.push(ctx.t('rawMaterial'));
       else if (n.isFinal) sub.push(ctx.t('finalProduct'));
       var subStr = sub.join(' · ');
       var subEl = txt(grp, TEXT_X, subY, subStr, 'diagram-node-sub');
       subEl.setAttribute('font-size', fitSize(subStr, 12, '400'));
       var foot = [];
+      if (n.machines != null && n.machines > 0 && n.machineName)
+        foot.push(ctx.fmt(n.machines) + ' × ' + n.machineName);
+      else if (n.machines != null && n.machines > 0)
+        foot.push(ctx.t('machinesCount', { n: ctx.fmt(n.machines) }));
+      else if (n.machineName) foot.push(n.machineName);
       if (n.power != null && n.power > 0) foot.push(ctx.fmt(n.power) + ' ' + ctx.t('mw'));
       if (n.powerShards != null && n.powerShards > 0) foot.push('◆ ' + ctx.fmt(n.powerShards, 0));
-      if (n.machineName) foot.push(n.machineName);
       if (foot.length) {
         var footStr = foot.join(' · ');
         var footEl = txt(grp, TEXT_X, subY + 17, footStr, 'diagram-node-power');

@@ -149,6 +149,22 @@ assert.notStrictEqual(world.getAttribute('transform'), worldBefore, 'pan du fond
 assert.strictEqual(nodeEl(c3, 'screw').getAttribute('transform'), before, 'bloc immobile pendant le pan');
 console.log('ok - pan du fond sans déplacer les blocs');
 
+/* 5. Libellés lisibles : débit seul, nombre collé à la machine, MW après. */
+function nodeTexts(container, key) {
+  return nodeEl(container, key).findAll(e => e.tagName === 'text').map(e => e.textContent);
+}
+const ingotTexts = nodeTexts(c3, 'ingot');
+assert.ok(ingotTexts.includes('90 /min'), 'débit seul : ' + ingotTexts.join(' | '));
+assert.ok(ingotTexts.includes('3 × Constructeur · 12 MW'), 'nombre collé à la machine : ' + ingotTexts.join(' | '));
+assert.ok(!ingotTexts.some(s => s.includes('× 3')), 'plus de « × n » ambigu');
+const oreTexts = nodeTexts(c3, 'ore');
+assert.ok(oreTexts.includes('90 /min · Brut'), 'matière première : ' + oreTexts.join(' | '));
+assert.ok(oreTexts.includes('1 × Constructeur · 30 MW'), 'extracteur : ' + oreTexts.join(' | '));
+const reinfTexts = nodeTexts(c3, 'reinf');
+assert.ok(reinfTexts.includes('10 /min · Final'), 'produit final : ' + reinfTexts.join(' | '));
+assert.ok(reinfTexts.includes('2 × Constructeur · 30 MW'), 'final machines : ' + reinfTexts.join(' | '));
+console.log('ok - libellés blocs lisibles (débit seul, n × machine · MW)');
+
 console.log('\ndiagram-drag tests OK');
 
 /* Export SVG optionnel pour contrôle visuel : DUMP_SVG=/tmp/schema.svg node tests/diagram-drag.test.mjs */

@@ -54,7 +54,7 @@ test('scan t()/data-i18n : aucune clé absente des 5 langues', () => {
 });
 
 /* ---------- 2. _headers + version + chargeur auto-réparateur ---------- */
-test('_headers no-cache HTML/JS/CSS, version 20261225h, chargeur sentinelle', () => {
+test('_headers no-cache HTML/JS/CSS, version 20261225i, chargeur sentinelle', () => {
   assert.ok(existsSync(root + 'public/_headers'), 'public/_headers présent');
   const headers = read('public/_headers');
   for (const path of ['/index.html', '/', '/js/*', '/css/*']) {
@@ -64,8 +64,8 @@ test('_headers no-cache HTML/JS/CSS, version 20261225h, chargeur sentinelle', ()
     'no-cache sur HTML, JS et CSS');
   const html = read('public/index.html');
   assert.ok(!html.includes('20261225g'), 'ancienne version g abandonnée');
-  assert.ok(html.includes("var V = '20261225h'"), 'chargeur en version h');
-  assert.ok(html.includes('css/app.css?v=20261225h'), 'CSS en version h');
+  assert.ok(html.includes("var V = '20261225i'"), 'chargeur en version i');
+  assert.ok(html.includes('css/app.css?v=20261225i'), 'CSS en version i');
   for (const needle of ['calcModeInverse', 'calculateInverse', 'SAT_ASSISTANT',
                         '&fresh=', 'REPAIR']) {
     assert.ok(html.includes(needle), 'chargeur : ' + needle);
@@ -80,7 +80,7 @@ await atest('chargeur : mélange de versions détecté et réparé une fois', as
   const html = read('public/index.html');
   const loader = html.match(/<script>\n(\(function \(\) \{[\s\S]*?\}\)\(\);)\n<\/script>/)[1];
   const loads = [];
-  const cssEl = { href: 'css/app.css?v=20261225h' };
+  const cssEl = { href: 'css/app.css?v=20261225i' };
   const fakeWindow = {};
   const fakeDocument = {
     getElementById: (id) => (id === 'app-css' ? cssEl : null),
@@ -122,7 +122,7 @@ await atest('chargeur : mélange de versions détecté et réparé une fois', as
   assert.ok(freshLoads.some((src) => src.includes('js/i18n.js')), 'i18n rechargé frais');
   assert.ok(freshLoads.some((src) => src.includes('js/engine.js')), 'engine rechargé frais');
   assert.ok(cssEl.href.includes('&fresh='), 'CSS rechargé frais');
-  assert.ok(loads[loads.length - 1].startsWith('js/app.js?v=20261225h&fresh='),
+  assert.ok(loads[loads.length - 1].startsWith('js/app.js?v=20261225i&fresh='),
     'app.js chargé en dernier, frais : ' + loads[loads.length - 1]);
   assert.equal(loads.filter((src) => src.includes('js/app.js')).length, 1,
     'app.js chargé une seule fois, pas de boucle');
