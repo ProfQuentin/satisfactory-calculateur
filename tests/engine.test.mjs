@@ -138,4 +138,43 @@ test('boost 150 %: 1 éclat/machine, arrondi des machines construites', () => {
   assert.throws(() => calculate([{ item: 'iron-plate', rate: 60 }], { overclockExtractors: 0 }));
 });
 
+// Recettes alternatives: débits par minute (1 machine à 100 %) conformes au jeu.
+// Régression 25/12/2026: la carte Vis moulées affichait 2,5 vis/min au lieu de 50
+// (normalizeRecipe dans app.js écrasait la quantité de sortie à 1).
+test('recettes alternatives: débits/min connus (wiki officiel)', () => {
+  const perMin = (id) => {
+    const a = SAT_ALT.find(x => x.id === id);
+    assert.ok(a, 'recette introuvable: ' + id);
+    const conv = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v * 60 / a.time]));
+    return { inputs: conv(a.inputs), outputs: conv(a.outputs), machine: a.machine };
+  };
+  let r = perMin('cast-screws'); // Vis moulées: 5 lingots -> 20 vis / 24 s
+  near(r.inputs['iron-ingot'], 12.5, 1e-9, 'vis moulées intrant');
+  near(r.outputs['screws'], 50, 1e-9, 'vis moulées sortie');
+  r = perMin('charcoal'); // Charbon de bois: 1 bois -> 10 charbon / 4 s
+  near(r.inputs['wood'], 15, 1e-9, 'charbon intrant');
+  near(r.outputs['coal'], 150, 1e-9, 'charbon sortie');
+  r = perMin('wet-concrete'); // Béton humide: 6 calcaire + 5 eau -> 4 béton / 3 s
+  near(r.inputs['limestone'], 120, 1e-9, 'béton humide calcaire');
+  near(r.inputs['water'], 100, 1e-9, 'béton humide eau');
+  near(r.outputs['concrete'], 80, 1e-9, 'béton humide sortie');
+  r = perMin('coated-iron-plate'); // Plaque recouverte
+  near(r.inputs['iron-ingot'], 37.5, 1e-9, 'plaque recouverte lingot');
+  near(r.inputs['plastic'], 7.5, 1e-9, 'plaque recouverte plastique');
+  near(r.outputs['iron-plate'], 75, 1e-9, 'plaque recouverte sortie');
+  r = perMin('steel-cast-plate'); // Plaque moulée en acier: 1+1 -> 3 / 4 s, fonderie
+  near(r.inputs['iron-ingot'], 15, 1e-9, 'plaque acier lingot fer');
+  near(r.inputs['steel-ingot'], 15, 1e-9, 'plaque acier lingot acier');
+  near(r.outputs['iron-plate'], 45, 1e-9, 'plaque acier sortie');
+  assert.equal(r.machine, 'foundry');
+  // le moteur utilise les mêmes quantités: 50 vis/min = 1 constructeur, 12,5 lingots/min
+  const calc = calculate([{ item: 'screws', rate: 50 }],
+    { altChoices: { 'screws': 'cast-screws' } });
+  near(node(calc, 'screws').machines, 1, 1e-9, 'constructeurs vis moulées');
+  near(node(calc, 'iron-ingot').rate, 12.5, 1e-9, 'lingots pour 50 vis/min');
+  // garde anti-régression sur l'affichage (formulaText passe par normalizeRecipe)
+  const app = require('node:fs').readFileSync(new URL('../public/js/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('var outputs = ioList(r.outputs);'), 'normalizeRecipe doit lire r.outputs');
+});
+
 console.log(`\n${passed} tests OK`);

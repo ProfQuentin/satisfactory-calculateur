@@ -1,9 +1,11 @@
-Correctif musique d'ambiance + recettes alternatives en débits par minute.
+Correctif : débits des recettes alternatives (ex. Vis moulées 12,5 lingots/min -> 50 vis/min)
 
-1. GitHub Desktop : Fetch origin (Pull si proposé).
-2. Dézipper ce patch, copier TOUT son contenu dans le dossier du dépôt cloné, en remplaçant les fichiers.
-3. Supprimer le PATCH.txt copié dans le dépôt.
-4. Ne jamais remplacer wrangler.toml (ce patch ne le contient pas).
-5. Summary « Musique + recettes par minute » → Commit → Push origin.
-6. Attendre 1-2 minutes, recharger https://satisfactory-calculateur.pages.dev avec Cmd+R.
-7. Vérifier : bouton ♪ Ambiance (nouvelle musique + curseur de volume) et onglet Recettes alternatives (ex. Charbon de bois : 15 Bois/min → 150 Charbon/min).
+1. GitHub Desktop : Fetch origin (et Pull si proposé).
+2. Décompresser ce zip, copier TOUT son contenu dans le dossier du dépôt cloné
+   (satisfactory-calculateur), en remplaçant les fichiers existants.
+3. Supprimer le fichier PATCH.txt copié dans le dépôt.
+4. Ne jamais remplacer wrangler.toml (il contient l'identifiant de ta base) :
+   ce patch ne le contient pas.
+5. Summary : "Fix debits recettes alternatives" -> Commit -> Push origin.
+6. Attendre 1-2 minutes, recharger https://satisfactory-calculateur.pages.dev
+   avec Cmd+R, vérifier l'onglet Recettes alternatives (Vis moulées : 50 vis/min).

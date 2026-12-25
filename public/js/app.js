@@ -68,7 +68,10 @@
   }
   function normalizeRecipe(r, isAlt) {
     if (!r) return null;
-    var outputs = ioList(r.outputs || r.output && !Array.isArray(r.output) && typeof r.output === 'object' && !r.output.item && !r.output.itemId ? [r.output] : r.outputs);
+    /* r.outputs est un objet {itemId: quantité} (data-alt.js) ou une liste :
+       ioList gère les deux. Ne pas court-circuiter avec r.product, sinon la
+       quantité de sortie retombe à 1 (bug Vis moulées: 2,5/min au lieu de 50). */
+    var outputs = ioList(r.outputs);
     if (!outputs.length) {
       var single = r.output || r.product || r.item || r.itemId || r.produces;
       if (typeof single === 'string') outputs = [{ itemId: single, amount: parseFloat(r.outputAmount || r.amount || r.qty) || 1 }];
