@@ -234,7 +234,7 @@ test('statique : badge boost, clic bloc, débit visé, assistant, cache-busting'
   const app = readFileSync(root + 'public/js/app.js', 'utf8');
   const diagram = readFileSync(root + 'public/js/diagram.js', 'utf8');
   assert.ok(html.includes('js/assistant.js'), 'assistant chargé');
-  const versions = new Set([...html.matchAll(/\?v=([^"]+)/g)].map(m => m[1]));
+  const versions = new Set([(html.match(/css\/app\.css\?v=([^"]+)/) || [])[1], (html.match(/var V = '([^']+)'/) || [])[1]]);
   assert.equal(versions.size, 1, 'une seule version ?v=');
   assert.ok([...versions][0] > '20261225d', 'cache-busting incrémenté : ' + [...versions][0]);
   assert.ok(diagram.includes('onNodeClick'), 'clic bloc câblé');

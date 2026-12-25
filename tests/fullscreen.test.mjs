@@ -27,7 +27,7 @@ const html = read('public/index.html');
 const fsPos = html.indexOf('js/fullscreen.js');
 assert.ok(fsPos > 0 && fsPos < html.indexOf('js/diagram.js'), 'fullscreen.js avant diagram.js');
 assert.ok(fsPos < html.indexOf('js/map.js'), 'fullscreen.js avant map.js');
-const versions = new Set([...html.matchAll(/\?v=([^"]+)/g)].map((m) => m[1]));
+const versions = new Set([(html.match(/css\/app\.css\?v=([^"]+)/) || [])[1], (html.match(/var V = '([^']+)'/) || [])[1]]);
 assert.strictEqual(versions.size, 1, 'une seule version ?v= : ' + [...versions].join(','));
 for (const file of ['public/js/diagram.js', 'public/js/map.js']) {
   const src = read(file);

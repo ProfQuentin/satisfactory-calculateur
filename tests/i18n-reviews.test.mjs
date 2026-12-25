@@ -46,10 +46,14 @@ for (const lang of LANGS) {
   assert.deepStrictEqual(Object.keys(DICT[lang]).sort(), frKeys, `parité des clés ${lang}`);
 }
 
-// Cache-busting : css et js versionnés dans index.html (évite vieux fichiers en cache)
+// Cache-busting : css versionné + chargeur JS versionné avec sentinelle
+// anti-mélange de versions (évite vieux fichiers en cache après un patch)
 assert.match(html, /css\/app\.css\?v=[^"]+/, 'app.css versionné');
-for (const m of html.matchAll(/src="(js\/[^"]+)"/g)) {
-  assert.match(m[1], /\?v=/, m[1] + ' versionné');
-}
+assert.match(html, /var V = '[^']+'/, 'chargeur JS versionné');
+assert.ok(html.includes('calculateInverse') && html.includes('&fresh='),
+  'chargeur : sentinelle + rechargement anti-cache');
+const headers = readFileSync(root + 'public/_headers', 'utf8');
+assert.ok(headers.includes('/js/*') && headers.includes('Cache-Control: no-cache'),
+  '_headers no-cache sur les JS');
 
 console.log(`i18n-reviews: OK (${checks} vérifications de clés avis × 5 langues, parité globale ${frKeys.length} clés)`);

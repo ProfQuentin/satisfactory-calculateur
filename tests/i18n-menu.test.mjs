@@ -49,7 +49,7 @@ for (const key of ['calculator', 'mapBestiary', 'altRecipes', 'myProgress', 'ach
   assert.ok(html.includes(`<h1 class="view-title" data-i18n="${key}">`), `h1 ${key}`);
 }
 // Cache-busting uniforme
-const versions = new Set([...html.matchAll(/\?v=([^"]+)/g)].map((m) => m[1]));
+const versions = new Set([(html.match(/css\/app\.css\?v=([^"]+)/) || [])[1], (html.match(/var V = '([^']+)'/) || [])[1]]);
 assert.strictEqual(versions.size, 1, 'une seule version ?v= : ' + [...versions].join(','));
 
 // Icônes SVG dessinées : aucun émoji dans le menu, une icône par entrée

@@ -1,0 +1,14 @@
+# Anti-mélange de versions après un patch : le HTML, le CSS et les JS
+# doivent toujours être revalidés auprès du serveur (no-cache = le
+# navigateur peut garder une copie, mais doit vérifier qu'elle est à jour
+# avant de l'utiliser). Sans ça, Safari peut servir un ancien i18n.js /
+# engine.js avec le nouveau index.html : textes bruts et mode inversé vide.
+# Les images gardent le cache normal de Cloudflare Pages.
+/index.html
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/js/*
+  Cache-Control: no-cache
+/css/*
+  Cache-Control: no-cache

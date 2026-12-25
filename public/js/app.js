@@ -402,39 +402,191 @@
       altChoices: Object.assign({}, options.recipeChoices)
     };
   }
+
+  /* ===== Blindage mode inversé / état ancien =====
+     Bug 25/12 : navigateur avec ancien engine.js (sans calculateInverse)
+     + nouvel app.js -> inverseInfo restait null, boîte gisements vide et
+     « Choisissez un objet » alors qu'un objet était sélectionné. Même
+     symptôme si un état sauvegardé ancien/malformé fait échouer le moteur.
+     On normalise donc options/gisements/boosts, on réessaie le moteur
+     sans choix douteux, et en dernier recours on calcule l'inversé
+     localement à partir du calcul de secours. Plus jamais de boîte vide. */
+  var MINED_RAW = { 'iron-ore': 1, 'copper-ore': 1, 'limestone': 1, 'coal': 1,
+    'caterium-ore': 1, 'raw-quartz': 1, 'sulfur': 1, 'bauxite': 1,
+    'uranium': 1, 'sam': 1 };
+  function normalizeOptions() {
+    options.minerMk = [1, 2, 3].indexOf(parseInt(options.minerMk, 10)) >= 0
+      ? parseInt(options.minerMk, 10) : 2;
+    options.beltMk = Math.min(6, Math.max(1, parseInt(options.beltMk, 10) || 4));
+    options.pipeMk = Math.min(2, Math.max(1, parseInt(options.pipeMk, 10) || 2));
+    if (['impure', 'normal', 'pure'].indexOf(options.purity) < 0) options.purity = 'normal';
+    options.overclockExtractors = clampClock(options.overclockExtractors);
+    options.overclockMachines = clampClock(options.overclockMachines);
+    if (!options.recipeChoices || typeof options.recipeChoices !== 'object' ||
+        Array.isArray(options.recipeChoices)) options.recipeChoices = {};
+    Object.keys(nodeClocks).forEach(function (k) {
+      var c = parseFloat(nodeClocks[k]);
+      if (!isFinite(c)) delete nodeClocks[k];
+      else nodeClocks[k] = clampClock(c);
+    });
+  }
+  function normalizeDeposits() {
+    if (!deposits || typeof deposits !== 'object' || Array.isArray(deposits)) deposits = {};
+    Object.keys(deposits).forEach(function (rawId) {
+      var dep = deposits[rawId];
+      if (!dep || typeof dep !== 'object' || Array.isArray(dep)) { delete deposits[rawId]; return; }
+      var count = parseFloat(dep.count);
+      dep.count = isFinite(count) && count > 0 ? Math.min(count, 10000) : 0;
+      if (['impure', 'normal', 'pure'].indexOf(dep.purity) < 0) dep.purity = options.purity;
+      var rate = parseFloat(dep.rate);
+      if (isFinite(rate) && rate > 0) dep.rate = Math.min(rate, 1000000);
+      else delete dep.rate;
+    });
+  }
+  function isHarvestedRaw(rawId) {
+    return !MINED_RAW[rawId] && rawId !== 'water' && rawId !== 'crude-oil' &&
+      rawId !== 'nitrogen-gas';
+  }
+  function ensureDefaultDeposits(requiredRaw) {
+    var created = false;
+    (requiredRaw || []).forEach(function (rawId) {
+      if (!deposits[rawId]) {
+        deposits[rawId] = isHarvestedRaw(rawId)
+          ? { count: 0, purity: options.purity, rate: 60 }
+          : { count: 1, purity: options.purity };
+        created = true;
+      }
+    });
+    return created;
+  }
+  function depositSupplyFallback(rawId) {
+    var dep = deposits[rawId] || { count: 0, purity: options.purity };
+    if (isHarvestedRaw(rawId)) {
+      return { supply: dep.rate > 0 ? dep.rate : 0, perDeposit: 0,
+        perDepositUncapped: 0, harvested: true };
+    }
+    var purityFactor = { impure: 0.5, normal: 1, pure: 2 }[dep.purity] || 1;
+    var drillRate = { 1: 60, 2: 120, 3: 240 }[options.minerMk] || 120;
+    var base = rawId === 'water' ? 120
+      : rawId === 'nitrogen-gas' ? 60 * purityFactor
+      : drillRate * purityFactor;
+    var clock = nodeClocks[rawId] != null ? nodeClocks[rawId]
+      : (options.overclockExtractors || 100);
+    var uncapped = base * clock / 100;
+    var cap = (rawId === 'water' || rawId === 'crude-oil' || rawId === 'nitrogen-gas')
+      ? ({ 1: 300, 2: 600 }[options.pipeMk] || 600)
+      : ({ 1: 60, 2: 120, 3: 270, 4: 480, 5: 780, 6: 1200 }[options.beltMk] || 480);
+    var perDeposit = Math.min(uncapped, cap);
+    return { supply: (dep.count || 0) * perDeposit, perDeposit: perDeposit,
+      perDepositUncapped: uncapped, harvested: false };
+  }
+  function inverseFallback(itemId) {
+    var probe = fallbackCalculate([{ itemId: itemId, rate: 1 }]);
+    var perUnit = {};
+    (probe.rawInputs || []).forEach(function (r) {
+      if (r.rate > 0) perUnit[r.itemId] = (perUnit[r.itemId] || 0) + r.rate;
+    });
+    var requiredRaw = Object.keys(perUnit);
+    ensureDefaultDeposits(requiredRaw);
+    normalizeDeposits();
+    var supplies = {}, missing = [], rate = Infinity, limitingAll = [];
+    requiredRaw.forEach(function (rawId) {
+      var sup = depositSupplyFallback(rawId);
+      supplies[rawId] = sup;
+      if (!(sup.supply > 0)) missing.push(rawId);
+      else rate = Math.min(rate, sup.supply / perUnit[rawId]);
+    });
+    if (missing.length || !isFinite(rate)) {
+      return { ok: false, item: itemId, missing: missing.length ? missing : requiredRaw,
+        requiredRaw: requiredRaw, supplies: supplies, fallback: true };
+    }
+    requiredRaw.forEach(function (rawId) {
+      supplies[rawId].used = perUnit[rawId] * rate;
+      if (Math.abs(supplies[rawId].supply - supplies[rawId].used) < 1e-6)
+        limitingAll.push(rawId);
+    });
+    return { ok: true, item: itemId, rate: rate, requiredRaw: requiredRaw,
+      supplies: supplies, missing: [], limiting: limitingAll[0] || null,
+      limitingAll: limitingAll, transportLimits: [], outputTransport: null,
+      result: fallbackCalculate([{ itemId: itemId, rate: rate }]), fallback: true };
+  }
+  function drivenFallback(itemId, targetId, targetRate) {
+    var probe = fallbackCalculate([{ itemId: itemId, rate: 1 }]);
+    var node = (probe.nodes || []).filter(function (n) {
+      return (n.item || n.itemId) === targetId;
+    })[0];
+    var requiredRaw = (probe.rawInputs || []).map(function (r) { return r.itemId; });
+    if (!node || !(node.rate > 0)) {
+      return { ok: false, item: itemId, missing: [targetId],
+        requiredRaw: requiredRaw, supplies: {}, fallback: true };
+    }
+    var rate = targetRate / node.rate;
+    var result = fallbackCalculate([{ itemId: itemId, rate: rate }]);
+    var supplies = {};
+    (result.rawInputs || []).forEach(function (r) {
+      supplies[r.itemId] = { supply: r.rate, used: r.rate, perDeposit: 0,
+        harvested: isHarvestedRaw(r.itemId) };
+    });
+    return { ok: true, driven: true, item: itemId, rate: rate,
+      targetItem: targetId, targetRate: targetRate, requiredRaw: requiredRaw,
+      supplies: supplies, missing: [], limitingAll: [], transportLimits: [],
+      outputTransport: null, targetTransport: null, result: result, fallback: true };
+  }
+  function inverseEmptyMessage() {
+    if (calcMode === 'inverse' && inverseInfo && !inverseInfo.ok &&
+        inverseInfo.missing && inverseInfo.missing.length) {
+      return t('inverseMissing', {
+        names: inverseInfo.missing.map(function (id) { return itemName(id); }).join(', ')
+      });
+    }
+    var first = plans.filter(function (p) { return p.itemId && ITEM_BY_ID[p.itemId]; })[0];
+    if (calcMode === 'inverse' && first) {
+      return t('inverseMissing', { names: itemName(first.itemId) });
+    }
+    return ITEMS.length ? t('pickItemHint') : t('noData');
+  }
+
   function runCalculate() {
     inverseInfo = null;
+    normalizeOptions();
+    normalizeDeposits();
     if (calcMode === 'inverse') {
-      var first = plans.filter(function (p) { return p.itemId; })[0];
+      var first = plans.filter(function (p) {
+        return p.itemId && ITEM_BY_ID[p.itemId];
+      })[0];
       if (!first) return null;
       var eng = window.SAT_ENGINE;
-      if (!eng || typeof eng.calculateInverse !== 'function') return null;
-      if (drivenTarget && typeof eng.calculateFromNode === 'function') {
-        try {
-          inverseInfo = eng.calculateFromNode(first.itemId, drivenTarget.itemId,
-            drivenTarget.rate, engineOptArgs());
-        } catch (e) { console.warn('calculateFromNode a échoué.', e); return null; }
-        if (!inverseInfo.ok) return null;
-        first.rate = inverseInfo.rate;
-        return inverseInfo.result;
-      }
-      try {
-        inverseInfo = eng.calculateInverse(first.itemId, deposits, engineOptArgs());
-        /* Première visite d'une matière : gisement par défaut (1, pureté
-           des réglages) pour une lecture immédiate. Un 0 explicite de
-           l'utilisateur, lui, reste un « pas de gisement » assumé. */
-        var created = false;
-        (inverseInfo.requiredRaw || []).forEach(function (rawId) {
-          if (!deposits[rawId]) {
-            var info = eng.extractionInfo(rawId, options.minerMk, options.purity);
-            deposits[rawId] = info.harvested
-              ? { count: 0, purity: options.purity, rate: 60 }
-              : { count: 1, purity: options.purity };
-            created = true;
+      var engineInverse = eng && typeof eng.calculateInverse === 'function' &&
+        (!drivenTarget || typeof eng.calculateFromNode === 'function');
+      if (engineInverse) {
+        /* Deux essais : réglages tels quels, puis sans choix de recettes /
+           boosts douteux (état ancien). Échec des deux = repli local. */
+        for (var attempt = 0; attempt < 2 && !inverseInfo; attempt++) {
+          try {
+            var args = engineOptArgs();
+            if (attempt === 1) { args.altChoices = {}; args.nodeClocks = {}; }
+            var info = drivenTarget
+              ? eng.calculateFromNode(first.itemId, drivenTarget.itemId,
+                  drivenTarget.rate, args)
+              : eng.calculateInverse(first.itemId, deposits, args);
+            if (!drivenTarget && info && ensureDefaultDeposits(info.requiredRaw)) {
+              normalizeDeposits();
+              info = eng.calculateInverse(first.itemId, deposits, args);
+            }
+            if (info && (info.ok || (info.missing && info.missing.length) ||
+                (info.requiredRaw && info.requiredRaw.length))) inverseInfo = info;
+          } catch (e) {
+            console.warn('Calcul inversé moteur en échec (essai ' + (attempt + 1) + ').', e);
           }
-        });
-        if (created) inverseInfo = eng.calculateInverse(first.itemId, deposits, engineOptArgs());
-      } catch (e) { console.warn('calculateInverse a échoué.', e); return null; }
+        }
+      }
+      if (!inverseInfo) {
+        /* Ancien engine.js en cache ou moteur en échec : calcul local,
+           gisements et résultat restent affichés. */
+        inverseInfo = drivenTarget
+          ? drivenFallback(first.itemId, drivenTarget.itemId, drivenTarget.rate)
+          : inverseFallback(first.itemId);
+      }
       if (!inverseInfo.ok) return null; /* message clair dans le panneau */
       first.rate = inverseInfo.rate; /* cohérent si retour en mode normal */
       return inverseInfo.result;
@@ -719,12 +871,14 @@
         return;
       }
       if (plans.length > 1) box.appendChild(h('p', 'hint', t('inverseOnlyFirst')));
+      if (!required.length) box.appendChild(h('p', 'hint', inverseEmptyMessage()));
       required.forEach(function (rawId) {
         if (!deposits[rawId]) deposits[rawId] = { count: 1, purity: options.purity };
         var dep = deposits[rawId];
-        var info = window.SAT_ENGINE
+        var info = window.SAT_ENGINE &&
+            typeof window.SAT_ENGINE.extractionInfo === 'function'
           ? window.SAT_ENGINE.extractionInfo(rawId, options.minerMk, dep.purity || options.purity)
-          : { harvested: false };
+          : { harvested: isHarvestedRaw(rawId) };
         var row = h('div', 'deposit-row');
         row.dataset.rawId = rawId;
         var name = h('span', 'deposit-name');
@@ -1111,9 +1265,7 @@
     var wrap = $('#diagram-wrap');
     if (!lastResult) {
       wrap.innerHTML = '';
-      var msg = calcMode === 'inverse' && inverseInfo && !inverseInfo.ok
-        ? t('inverseMissing', { names: inverseInfo.missing.map(function (id) { return itemName(id); }).join(', ') })
-        : (ITEMS.length ? t('pickItemHint') : t('noData'));
+      var msg = inverseEmptyMessage();
       wrap.appendChild(h('p', 'empty-state', msg));
       return;
     }
@@ -1124,9 +1276,7 @@
     var wrap = $('#detail-wrap');
     wrap.innerHTML = '';
     if (!lastResult) {
-      var dmsg = calcMode === 'inverse' && inverseInfo && !inverseInfo.ok
-        ? t('inverseMissing', { names: inverseInfo.missing.map(function (id) { return itemName(id); }).join(', ') })
-        : (ITEMS.length ? t('pickItemHint') : t('noData'));
+      var dmsg = inverseEmptyMessage();
       wrap.appendChild(h('p', 'empty-state', dmsg));
       return;
     }
@@ -2833,6 +2983,10 @@
     ta.remove();
   }
 
+  window.SAT_APP_DEBUG = { loadData: loadData, inverseFallback: inverseFallback,
+    drivenFallback: drivenFallback, normalizeDeposits: normalizeDeposits,
+    setDeposits: function (d) { deposits = d; },
+    getDeposits: function () { return deposits; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
