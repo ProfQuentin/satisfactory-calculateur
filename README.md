@@ -1,7 +1,7 @@
 # Calculateur Satisfactory — site autonome sur Cloudflare Pages
 
 Site complet et gratuit : calculateur de production, plans d'usine, carte,
-bestiaire, et comptes utilisateurs (pseudo + code PIN, sans email) pour
+bestiaire, et comptes utilisateurs (pseudo + code PIN, ou connexion Discord, sans email) pour
 sauvegarder ses plans et sa progression. Il s'installe sur l'écran d'accueil
 du téléphone comme une vraie appli.
 
@@ -165,9 +165,30 @@ confidentialité** (Privacy Policy URL), puis enregistre. Ce sont les liens
 demandés pour valider l'application, avec la création d'une **équipe**
 (Team) si le portail te le demande.
 
-⚠️ Ces pages décrivent l'application telle qu'elle fonctionne aujourd'hui :
-comptes pseudo + code PIN, aucune connexion Discord intégrée. Si un jour tu
-ajoutes la connexion Discord, il faudra mettre à jour ces deux pages avant.
+Ces pages décrivent les comptes pseudo + code PIN **et** la connexion
+Discord optionnelle (identifiant, nom d'utilisateur et avatar stockés,
+portée « identify » uniquement, aucune adresse e-mail).
+
+### Connexion Discord (optionnelle, en plus du PIN)
+
+Le bouton « Se connecter avec Discord » apparaît dans **Mon compte**, à côté
+du pseudo + PIN (les comptes existants ne changent pas ; un compte PIN
+connecté peut lier son Discord, et un compte créé via Discord peut ensuite
+définir un PIN). Pour l'activer, dans cet ordre :
+
+1. **Portail Discord** → ton application → **OAuth2 → Redirects** → ajoute
+   exactement `https://satisfactory-calculateur.pages.dev/api/auth/discord/callback`
+   → **Save Changes**.
+2. **Base D1** → console → colle le contenu de `migrations/0002_discord.sql`
+   en un bloc → exécute.
+3. **Cloudflare Pages** → ton projet → **Settings → Environment variables**
+   (Production) → ajoute `DISCORD_CLIENT_ID` (ton Application ID) et
+   `DISCORD_CLIENT_SECRET` en cochant **Encrypt** (secret) → enregistre.
+   Le secret ne doit jamais être dans le code ni dans un chat.
+4. Pousse le code sur GitHub (le redéploiement prend les variables en compte ;
+   si tu ajoutes les variables après le push, relance un déploiement depuis
+   l'onglet **Deployments** → **Retry deployment**).
+5. Teste : site → **Mon compte** → **Se connecter avec Discord**.
 
 ### Étape 8 — Mises à jour futures
 

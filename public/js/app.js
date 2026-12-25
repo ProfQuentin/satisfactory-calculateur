@@ -1039,7 +1039,7 @@
         if (!cred) return;
         loginBtn.disabled = registerBtn.disabled = true;
         api(path, { method: 'POST', body: cred }).then(function (data) {
-          user = { username: (data && ((data.user && data.user.username) || data.username)) || cred.username };
+          user = (data && data.user) || { username: cred.username };
           return afterLogin();
         }).then(function () {
           renderAccount(); toast(t('connectedAs', { name: user.username }));
@@ -1052,6 +1052,10 @@
       pin.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') auth('/api/login'); });
       row.appendChild(loginBtn); row.appendChild(registerBtn);
       body.appendChild(row);
+      body.appendChild(h('p', 'or-separator', t('orSeparator')));
+      var discordBtn = h('a', 'btn btn-discord', t('loginDiscord'));
+      discordBtn.href = '/api/auth/discord/start';
+      body.appendChild(discordBtn);
       body.appendChild(msg);
       return;
     }
@@ -1064,6 +1068,21 @@
         .then(function () { user = null; updateAccountBtn(); renderAccount(); });
     });
     body.appendChild(logoutBtn);
+    if (user.discord) {
+      var dRow = h('p', 'discord-linked');
+      if (user.discord.avatarUrl) {
+        var avatar = document.createElement('img');
+        avatar.src = user.discord.avatarUrl; avatar.alt = '';
+        avatar.className = 'discord-avatar'; avatar.width = 28; avatar.height = 28;
+        dRow.appendChild(avatar);
+      }
+      dRow.appendChild(h('span', null, t('discordConnectedAs', { name: user.discord.username || '' })));
+      body.appendChild(dRow);
+    } else {
+      var linkBtn = h('a', 'btn btn-discord', t('connectDiscord'));
+      linkBtn.href = '/api/auth/discord/start';
+      body.appendChild(linkBtn);
+    }
 
     /* Mes plans */
     body.appendChild(h('h3', 'sub-title', t('myPlans')));
@@ -1138,15 +1157,16 @@
     loadSavedPlans();
 
     /* Changement de PIN */
-    body.appendChild(h('h3', 'sub-title', t('changePin')));
+    var hasPin = user.hasPin !== false;
+    body.appendChild(h('h3', 'sub-title', hasPin ? t('changePin') : t('setPin')));
     var curPin = pinInput(); var newPin = pinInput('new-password');
-    body.appendChild(field(t('currentPin'), curPin));
+    if (hasPin) body.appendChild(field(t('currentPin'), curPin));
     body.appendChild(field(t('newPin'), newPin));
-    var changeBtn = h('button', 'btn btn-ghost', t('changePin'));
+    var changeBtn = h('button', 'btn btn-ghost', hasPin ? t('changePin') : t('setPin'));
     changeBtn.addEventListener('click', function () {
       if (!/^\d{4,6}$/.test(newPin.value.trim())) { showMsg(t('errInvalidPin'), true); return; }
       api('/api/change-pin', { method: 'POST', body: { pin: curPin.value.trim(), newPin: newPin.value.trim() } })
-        .then(function () { curPin.value = newPin.value = ''; showMsg(t('pinChanged')); })
+        .then(function () { curPin.value = newPin.value = ''; user.hasPin = true; showMsg(t('pinChanged')); renderAccount(); })
         .catch(function (err) { showMsg(errorText(err), true); });
     });
     body.appendChild(changeBtn);
@@ -1155,7 +1175,7 @@
     body.appendChild(h('h3', 'sub-title danger-title', t('deleteAccount')));
     body.appendChild(h('p', 'hint', t('deleteAccountConfirm')));
     var delPin = pinInput();
-    body.appendChild(field(t('pin'), delPin));
+    if (user.hasPin !== false) body.appendChild(field(t('pin'), delPin));
     var delBtn = h('button', 'btn btn-danger', t('deleteAccount'));
     delBtn.addEventListener('click', function () {
       if (!window.confirm(t('deleteAccountConfirm'))) return;
@@ -1617,13 +1637,30 @@
     $('#account-modal').addEventListener('click', function (ev) {
       if (ev.target === ev.currentTarget) closeAccount();
     });
+    var discordParam = null;
+    try {
+      var qs = new URLSearchParams(window.location.search);
+      if (qs.get('discord') || qs.get('discord_error')) {
+        discordParam = qs.get('discord_error') ? 'error:' + qs.get('discord_error') : qs.get('discord');
+        qs.delete('discord'); qs.delete('discord_error');
+        var clean = window.location.pathname + (qs.toString() ? '?' + qs.toString() : '');
+        window.history.replaceState(null, '', clean);
+      }
+    } catch (e) { /* ignore */ }
     api('/api/me').then(function (data) {
-      var name = data && ((data.user && data.user.username) || data.username);
-      if (name) {
-        user = { username: name };
+      if (data && data.user && data.user.username) {
+        user = data.user;
         return afterLogin();
       }
-    }).catch(function () { /* invité */ });
+    }).catch(function () { /* invité */ }).then(function () {
+      if (!discordParam) return;
+      openAccount();
+      if (discordParam === 'ok') toast(t('discordOk'));
+      else if (discordParam === 'linked') toast(t('discordLinked'));
+      else if (discordParam === 'error:conflict') toast(t('discordErrConflict'));
+      else if (discordParam === 'error:config' || discordParam === 'error:migration') toast(t('discordErrConfig'));
+      else toast(t('discordErrGeneric'));
+    });
 
     /* Ambiance + pied de page */
     $('#btn-ambiance').addEventListener('click', toggleAmbiance);

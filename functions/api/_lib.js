@@ -28,6 +28,7 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_PLANS_PER_USER = 50;
 const COOKIE_NAME = 'session';
+const DISCORD_STATE_COOKIE = 'discord_state';
 
 // Limites de taille des corps JSON (octets), par type de requête.
 const LIMIT_AUTH = 4 * 1024;
@@ -177,13 +178,18 @@ function clearedCookie() {
   return `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 }
 
-function readCookie(request) {
+function readCookie(request, wanted = COOKIE_NAME) {
   const header = request.headers.get('Cookie') || '';
   for (const part of header.split(';')) {
     const [name, ...rest] = part.trim().split('=');
-    if (name === COOKIE_NAME) return rest.join('=');
+    if (name === wanted) return rest.join('=');
   }
   return null;
+}
+
+function isLocalhost(request) {
+  const host = new URL(request.url).hostname;
+  return host === 'localhost' || host === '127.0.0.1';
 }
 
 // Crée une session, renvoie le token en clair (uniquement pour le cookie).
@@ -276,6 +282,216 @@ async function checkPinWithLockout(db, user, pin) {
   });
 }
 
+
+// ------------------------------------------------------------
+// Discord (OAuth2, scope "identify" uniquement)
+// Le Client Secret vient des variables d'environnement Cloudflare
+// (DISCORD_CLIENT_SECRET), jamais du code. Avant la migration
+// 0002, les colonnes discord_* n'existent pas : on les lit dans
+// un try/catch pour que le chemin PIN ne casse jamais.
+// ------------------------------------------------------------
+
+function discordAvatarUrl(discordId, avatar) {
+  if (!discordId) return null;
+  if (avatar) return `https://cdn.discordapp.com/avatars/${discordId}/${avatar}.png?size=64`;
+  let index = 0;
+  try { index = Number((BigInt(discordId) >> 22n) % 6n); } catch { index = 0; }
+  return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+}
+
+async function discordInfo(db, userId) {
+  try {
+    const row = await db
+      .prepare('SELECT discord_id, discord_username, discord_avatar, pin_set FROM users WHERE id = ?')
+      .bind(userId)
+      .first();
+    if (!row) return { discord: null, hasPin: true };
+    return {
+      discord: row.discord_id
+        ? { username: row.discord_username, avatarUrl: discordAvatarUrl(row.discord_id, row.discord_avatar) }
+        : null,
+      hasPin: row.pin_set === undefined || row.pin_set === null ? true : !!row.pin_set,
+    };
+  } catch {
+    return { discord: null, hasPin: true }; // migration 0002 pas encore jouée
+  }
+}
+
+async function publicUser(db, user) {
+  const info = await discordInfo(db, user.id);
+  return {
+    id: user.id,
+    username: user.username,
+    createdAt: user.created_at,
+    discord: info.discord,
+    hasPin: info.hasPin,
+  };
+}
+
+function discordRedirectUri(request, env) {
+  if (env && env.DISCORD_REDIRECT_URI) return env.DISCORD_REDIRECT_URI;
+  return new URL('/api/auth/discord/callback', request.url).toString();
+}
+
+function redirectHome(request, param, extraHeaders = {}) {
+  const url = new URL('/', request.url);
+  const [key, value] = param.split('=');
+  url.searchParams.set(key, value);
+  return new Response(null, { status: 302, headers: { Location: url.toString(), 'Cache-Control': 'no-store', ...extraHeaders } });
+}
+
+function clearedStateCookie(request) {
+  const secure = isLocalhost(request) ? '' : '; Secure';
+  return `${DISCORD_STATE_COOKIE}=; Path=/; Max-Age=0; HttpOnly${secure}; SameSite=Lax`;
+}
+
+async function handleDiscordStart(db, request, _param, env) {
+  if (!env || !env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET) {
+    return redirectHome(request, 'discord_error=config');
+  }
+  const state = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(24)));
+  const authorize = new URL('https://discord.com/oauth2/authorize');
+  authorize.searchParams.set('client_id', env.DISCORD_CLIENT_ID);
+  authorize.searchParams.set('redirect_uri', discordRedirectUri(request, env));
+  authorize.searchParams.set('response_type', 'code');
+  authorize.searchParams.set('scope', 'identify');
+  authorize.searchParams.set('state', state);
+  const secure = isLocalhost(request) ? '' : '; Secure';
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: authorize.toString(),
+      'Cache-Control': 'no-store',
+      'Set-Cookie': `${DISCORD_STATE_COOKIE}=${state}; Path=/; Max-Age=600; HttpOnly${secure}; SameSite=Lax`,
+    },
+  });
+}
+
+// Pseudo de site dérivé du nom Discord, rendu unique si besoin.
+async function uniqueSiteUsername(db, discordUser) {
+  let base = String(discordUser.global_name || discordUser.username || 'Pionnier')
+    .replace(/[^\p{L}\p{N} _.\-]/gu, '')
+    .trim()
+    .slice(0, 24);
+  if (base.length < 3) base = (base + 'Pionnier').slice(0, 24);
+  let candidate = base;
+  for (let n = 2; n < 100; n++) {
+    const existing = await db
+      .prepare('SELECT id FROM users WHERE username_lower = ?')
+      .bind(candidate.toLowerCase())
+      .first();
+    if (!existing) return candidate;
+    const suffix = '-' + n;
+    candidate = base.slice(0, 24 - suffix.length) + suffix;
+  }
+  return base.slice(0, 16) + '-' + bytesToHex(crypto.getRandomValues(new Uint8Array(3)));
+}
+
+async function handleDiscordCallback(db, request, _param, env) {
+  const clear = { 'Set-Cookie': clearedStateCookie(request) };
+  if (!env || !env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET) {
+    return redirectHome(request, 'discord_error=config', clear);
+  }
+  const url = new URL(request.url);
+  if (url.searchParams.get('error')) return redirectHome(request, 'discord_error=denied', clear);
+  const code = url.searchParams.get('code');
+  const state = url.searchParams.get('state') || '';
+  const expected = readCookie(request, DISCORD_STATE_COOKIE) || '';
+  if (!code || !state || !expected || !timingSafeEqual(encoder.encode(state), encoder.encode(expected))) {
+    return redirectHome(request, 'discord_error=state', clear);
+  }
+
+  const apiBase = (env.DISCORD_API_BASE || 'https://discord.com/api').replace(/\/+$/, '');
+  let discordUser;
+  try {
+    const tokenRes = await fetch(apiBase + '/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: env.DISCORD_CLIENT_ID,
+        client_secret: env.DISCORD_CLIENT_SECRET,
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: discordRedirectUri(request, env),
+      }),
+    });
+    if (!tokenRes.ok) return redirectHome(request, 'discord_error=discord', clear);
+    const tokenData = await tokenRes.json();
+    const meRes = await fetch(apiBase + '/users/@me', {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    if (!meRes.ok) return redirectHome(request, 'discord_error=discord', clear);
+    discordUser = await meRes.json();
+  } catch {
+    return redirectHome(request, 'discord_error=discord', clear);
+  }
+  if (!discordUser || !discordUser.id) return redirectHome(request, 'discord_error=discord', clear);
+
+  const discordId = String(discordUser.id);
+  const discordName = String(discordUser.global_name || discordUser.username || 'Discord').slice(0, 64);
+  const discordAvatar = discordUser.avatar ? String(discordUser.avatar) : null;
+
+  try {
+    const owner = await db.prepare('SELECT * FROM users WHERE discord_id = ?').bind(discordId).first();
+    const auth = await authenticate(db, request);
+
+    if (auth) {
+      // Liaison au compte PIN déjà connecté.
+      if (owner && owner.id !== auth.user.id) return redirectHome(request, 'discord_error=conflict', clear);
+      await db
+        .prepare('UPDATE users SET discord_id = ?, discord_username = ?, discord_avatar = ? WHERE id = ?')
+        .bind(discordId, discordName, discordAvatar, auth.user.id)
+        .run();
+      return redirectHome(request, 'discord=linked', clear);
+    }
+
+    if (owner) {
+      await db
+        .prepare('UPDATE users SET discord_username = ?, discord_avatar = ? WHERE id = ?')
+        .bind(discordName, discordAvatar, owner.id)
+        .run();
+      const token = await createSession(db, owner.id);
+      const res = redirectHome(request, 'discord=ok');
+      res.headers.append('Set-Cookie', sessionCookie(token));
+      res.headers.append('Set-Cookie', clearedStateCookie(request));
+      return res;
+    }
+
+    // Nouveau compte Discord : PIN factice inconnu (pin_set = 0),
+    // l'utilisateur pourra définir un vrai PIN depuis Mon compte.
+    const username = await uniqueSiteUsername(db, discordUser);
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    await db
+      .prepare(
+        `INSERT INTO users (id, username, username_lower, pin_hash, pin_salt, pin_iterations,
+                            failed_attempts, locked_until, created_at,
+                            discord_id, discord_username, discord_avatar, pin_set)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        id, username, username.toLowerCase(),
+        bytesToHex(crypto.getRandomValues(new Uint8Array(32))),
+        bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
+        PBKDF2_ITERATIONS, 0, null, now,
+        discordId, discordName, discordAvatar, 0,
+      )
+      .run();
+    const token = await createSession(db, id);
+    const res = redirectHome(request, 'discord=ok');
+    res.headers.append('Set-Cookie', sessionCookie(token));
+    res.headers.append('Set-Cookie', clearedStateCookie(request));
+    return res;
+  } catch (e) {
+    // Colonnes absentes = migration 0002 pas encore jouée.
+    if (/discord_id|discord_username|pin_set|no such column/i.test(String(e && e.message))) {
+      return redirectHome(request, 'discord_error=migration', clear);
+    }
+    console.error('Discord callback error:', e);
+    return redirectHome(request, 'discord_error=discord', clear);
+  }
+}
+
 // ------------------------------------------------------------
 // Routes
 // ------------------------------------------------------------
@@ -314,7 +530,7 @@ async function handleRegister(db, request) {
     throw e;
   }
   const token = await createSession(db, id);
-  return json({ user: { id, username, createdAt: now } }, 201, { 'Set-Cookie': sessionCookie(token) });
+  return json({ user: await publicUser(db, { id, username, created_at: now }) }, 201, { 'Set-Cookie': sessionCookie(token) });
 }
 
 async function handleLogin(db, request) {
@@ -336,7 +552,7 @@ async function handleLogin(db, request) {
   if (failure) return failure;
   const token = await createSession(db, user.id);
   return json(
-    { user: { id: user.id, username: user.username, createdAt: user.created_at } },
+    { user: await publicUser(db, user) },
     200,
     { 'Set-Cookie': sessionCookie(token) },
   );
@@ -355,7 +571,7 @@ async function handleMe(db, request) {
   const auth = await authenticate(db, request);
   if (!auth) return error('UNAUTHORIZED', 401);
   const { user } = auth;
-  return json({ user: { id: user.id, username: user.username, createdAt: user.created_at } });
+  return json({ user: await publicUser(db, user) });
 }
 
 function planToJson(row) {
@@ -494,14 +710,17 @@ async function handleChangePin(db, request) {
   if (response) return response;
   const newPin = normalizePin(body.newPin);
   if (!newPin || isWeakPin(newPin)) return error('INVALID_PIN', 400);
-  const currentPin = normalizePin(body.pin !== undefined ? body.pin : body.currentPin);
-  const failure = await checkPinWithLockout(db, auth.user, currentPin);
-  if (failure) return failure;
+  const info = await discordInfo(db, auth.user.id);
+  if (info.hasPin) {
+    const currentPin = normalizePin(body.pin !== undefined ? body.pin : body.currentPin);
+    const failure = await checkPinWithLockout(db, auth.user, currentPin);
+    if (failure) return failure;
+  }
 
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await hashPin(newPin, salt, PBKDF2_ITERATIONS);
   await db
-    .prepare('UPDATE users SET pin_hash = ?, pin_salt = ?, pin_iterations = ? WHERE id = ?')
+    .prepare('UPDATE users SET pin_hash = ?, pin_salt = ?, pin_iterations = ?' + (info.hasPin ? '' : ', pin_set = 1') + ' WHERE id = ?')
     .bind(bytesToHex(hash), bytesToHex(salt), PBKDF2_ITERATIONS, auth.user.id)
     .run();
   // Révoque toutes les autres sessions (les autres appareils devront
@@ -518,9 +737,12 @@ async function handleDeleteAccount(db, request) {
   if (!auth) return error('UNAUTHORIZED', 401);
   const { body, response } = await readJson(request, LIMIT_AUTH);
   if (response) return response;
-  const pin = normalizePin(body.pin);
-  const failure = await checkPinWithLockout(db, auth.user, pin);
-  if (failure) return failure;
+  const info = await discordInfo(db, auth.user.id);
+  if (info.hasPin) {
+    const pin = normalizePin(body.pin);
+    const failure = await checkPinWithLockout(db, auth.user, pin);
+    if (failure) return failure;
+  }
 
   const userId = auth.user.id;
   // Suppression explicite des données liées, puis du compte
@@ -549,6 +771,8 @@ const ROUTES = [
   { method: 'PUT', pattern: /^\/api\/state$/, handler: handlePutState },
   { method: 'POST', pattern: /^\/api\/change-pin$/, handler: handleChangePin },
   { method: 'POST', pattern: /^\/api\/delete-account$/, handler: handleDeleteAccount },
+  { method: 'GET', pattern: /^\/api\/auth\/discord\/start$/, handler: handleDiscordStart },
+  { method: 'GET', pattern: /^\/api\/auth\/discord\/callback$/, handler: handleDiscordCallback },
 ];
 
 export async function handleRequest(request, env) {
@@ -568,7 +792,7 @@ export async function handleRequest(request, env) {
   }
   try {
     const match = path.match(route.pattern);
-    return await route.handler(env.DB, request, match && match[1] ? decodeURIComponent(match[1]) : undefined);
+    return await route.handler(env.DB, request, match && match[1] ? decodeURIComponent(match[1]) : undefined, env);
   } catch (e) {
     console.error('API error:', e);
     return error('INTERNAL', 500);
