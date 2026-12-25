@@ -153,7 +153,10 @@ Le site contient deux pages publiques, déjà rédigées :
 - **Politique de confidentialité** : `https://TON-SITE.pages.dev/confidentialite`
 
 Remplace `TON-SITE` par le nom réel de ton projet Pages (visible à l'étape 4,
-par exemple `satisfactory-calculateur.pages.dev`). Vérifie que les deux pages
+par exemple `satisfactory-calculateur.pages.dev`). Cloudflare Pages sert ces
+adresses sans extension nativement à partir de `conditions.html` et
+`confidentialite.html` : ne rajoute **pas** de fichier `public/_redirects`
+pour elles, il créerait une boucle de redirection. Vérifie que les deux pages
 s'ouvrent bien dans ton navigateur, puis, dans le **portail développeur
 Discord** (discord.com/developers/applications), ouvre ton application
 « Calculateur Satisfactory » et colle ces deux adresses dans les champs

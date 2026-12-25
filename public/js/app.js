@@ -103,7 +103,8 @@
         raw: it, name: it.name || it.names || null,
         icon: iconPath(it.icon || it.img || it.image),
         tier: it.tier != null ? parseInt(it.tier, 10) : null,
-        isRaw: !!(it.raw || it.isRaw || it.rawMaterial || it.category === 'raw'),
+        /* it.raw === true seulement : `raw` sert aussi de conteneur de données d'origine ci-dessus */
+        isRaw: !!(it.raw === true || it.isRaw === true || it.rawMaterial === true || it.category === 'raw'),
         selectable: it.selectable !== false,
         category: it.category || null
       };

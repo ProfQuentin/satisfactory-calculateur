@@ -78,7 +78,7 @@
     }
     function isRaw(itemId) {
       var it = items[itemId];
-      return !it || !!it.raw || !recipeFor(itemId);
+      return !it || it.raw === true || !recipeFor(itemId);
     }
 
     var nodes = {};   // itemId -> node agrégé (fusion entre plans et branches)
