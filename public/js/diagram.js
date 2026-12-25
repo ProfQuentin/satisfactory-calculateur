@@ -200,6 +200,7 @@
       col.forEach(function (n, i) {
         n.x = PAD + d * (BOX_W + COL_GAP);
         n.y = y0 + i * (BOX_H + ROW_GAP);
+        n.autoX = n.x; n.autoY = n.y; n.custom = false;
       });
     });
     var width = PAD * 2 + (g.maxDepth + 1) * BOX_W + g.maxDepth * COL_GAP;
@@ -227,6 +228,19 @@
       return null;
     }
     var size = layout(g);
+    /* Positions personnalisées (blocs déplacés à la main) : réappliquées
+       aux nœuds toujours présents, les nouveaux gardent le layout auto. */
+    var savedPos = (ctx && ctx.positions) || {};
+    g.nodes.forEach(function (n) {
+      var sp = savedPos[n.key];
+      if (sp && isFinite(sp.x) && isFinite(sp.y)) { n.x = +sp.x; n.y = +sp.y; n.custom = true; }
+    });
+    function notifyPositions() {
+      if (!ctx || typeof ctx.onPositionsChange !== 'function') return;
+      var out = {};
+      g.nodes.forEach(function (n) { if (n.custom) out[n.key] = { x: Math.round(n.x), y: Math.round(n.y) }; });
+      ctx.onPositionsChange(out);
+    }
 
     var toolbar = document.createElement('div');
     toolbar.className = 'diagram-toolbar';
@@ -244,6 +258,16 @@
     fitBtn.className = 'btn btn-small'; fitBtn.textContent = ctx.t('fitScreen');
     fitBtn.addEventListener('click', fit);
     btns.appendChild(fitBtn);
+    var resetBtn = document.createElement('button');
+    resetBtn.className = 'btn btn-small btn-ghost'; resetBtn.textContent = ctx.t('resetLayout');
+    resetBtn.addEventListener('click', function () {
+      g.nodes.forEach(function (n) {
+        n.x = n.autoX; n.y = n.autoY; n.custom = false;
+        if (n.el) n.el.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
+      });
+      redrawEdges(); notifyPositions(); fit();
+    });
+    btns.appendChild(resetBtn);
     toolbar.appendChild(btns);
     container.appendChild(toolbar);
 
@@ -264,29 +288,18 @@
     el('path', { d: 'M0,0 L10,5 L0,10 z', 'class': 'diagram-arrowhead' }, marker);
     var world = el('g', null, svg);
 
-    /* Points d'ancrage répartis sur les côtés, triés pour éviter les croisements. */
-    var outEdges = {}, inEdges = {};
-    g.edges.forEach(function (e) {
-      (outEdges[e.from.key] = outEdges[e.from.key] || []).push(e);
-      (inEdges[e.to.key] = inEdges[e.to.key] || []).push(e);
+    /* Voies verticales décalées + couloirs, assignés une fois d'après la
+       structure ; le tracé lui-même est recalculé à chaque déplacement. */
+    g.edges.forEach(function (e, i) {
+      if (!e.channel) { e.channel = i % 2 === 0 ? 'bottom' : 'top'; e.channelLane = Math.floor(i / 2) % 3; }
     });
-    Object.keys(outEdges).forEach(function (k) {
-      outEdges[k].sort(function (a, b) { return a.to.y - b.to.y; })
-        .forEach(function (e, i) { e.y1 = e.from.y + BOX_H * (i + 1) / (outEdges[k].length + 1); });
-    });
-    Object.keys(inEdges).forEach(function (k) {
-      inEdges[k].sort(function (a, b) { return a.from.y - b.from.y; })
-        .forEach(function (e, i) { e.y2 = e.to.y + BOX_H * (i + 1) / (inEdges[k].length + 1); });
-    });
-
-    /* Voies verticales décalées dans chaque couloir inter-colonnes. */
     var gapEdges = {};
     g.edges.forEach(function (e) {
       if (e.to.depth - e.from.depth === 1)
         (gapEdges[e.from.depth] = gapEdges[e.from.depth] || []).push(e);
     });
     Object.keys(gapEdges).forEach(function (d) {
-      var list = gapEdges[d].sort(function (a, b) { return (a.y1 + a.y2) - (b.y1 + b.y2); });
+      var list = gapEdges[d];
       list.forEach(function (e, i) {
         e.laneOffset = list.length > 1 ? (i - (list.length - 1) / 2) * 22 : 0;
         e.laneOffset = Math.max(-34, Math.min(34, e.laneOffset));
@@ -295,69 +308,94 @@
 
     var edgeLayer = el('g', { 'class': 'diagram-edges' }, world);
     var labelLayer = el('g', { 'class': 'diagram-labels' }, world);
-    var labels = [];
-    g.edges.forEach(function (e) {
-      var x1 = e.from.x + BOX_W, y1 = e.y1;
-      var x2 = e.to.x, y2 = e.y2;
-      var d, lx, ly;
-      if (e.to.depth - e.from.depth === 1) {
-        var midX = (x1 + x2) / 2 + (e.laneOffset || 0);
-        d = 'M' + x1 + ',' + y1 + ' H' + midX + ' V' + y2 + ' H' + x2;
-        lx = Math.max(x1 + 38, Math.min(x2 - 38, midX));
-        ly = (y1 + y2) / 2;
-      } else {
-        /* Couloir au-dessus / en dessous : jamais à travers les boîtes. */
-        var cy = e.channel === 'top'
-          ? size.topPad - 22 - e.channelLane * 20
-          : size.height - size.bottomPad + 22 + e.channelLane * 20;
-        var ax = x1 + 36, bx = x2 - 36;
-        d = 'M' + x1 + ',' + y1 + ' H' + ax + ' V' + cy + ' H' + bx + ' V' + y2 + ' H' + x2;
-        lx = (ax + bx) / 2; ly = cy;
-      }
-      el('path', { d: d, 'class': 'diagram-edge', 'marker-end': 'url(#dg-arrow)' }, edgeLayer);
-      labels.push({ x: lx, y: ly, ax: lx, ay: ly, text: e.label, title: e.itemName });
-    });
 
-    /* Étiquettes de débit : aucun chevauchement avec les boîtes ni entre elles. */
-    var boxes = g.nodes.map(function (n) {
-      return { x1: n.x - 3, y1: n.y - 3, x2: n.x + BOX_W + 3, y2: n.y + BOX_H + 3 };
-    });
-    labels.forEach(function (l) {
-      l.w = Math.max(48, textWidth(l.text, '700 11.5px system-ui, sans-serif') + 14);
-      l.h = 19;
-    });
-    labels.sort(function (a, b) { return a.x - b.x || a.y - b.y; });
-    var placed = [];
-    labels.forEach(function (l) {
-      function collides(x, y) {
-        var r = { x1: x - l.w / 2, y1: y - l.h / 2, x2: x + l.w / 2, y2: y + l.h / 2 };
-        return boxes.concat(placed).some(function (q) {
-          return r.x1 < q.x2 && r.x2 > q.x1 && r.y1 < q.y2 && r.y2 > q.y1;
-        });
-      }
-      if (collides(l.x, l.y)) {
-        var found = false;
-        for (var step = 1; step <= 14 && !found; step++) {
-          var dy = step * 20;
-          if (!collides(l.x, l.y + dy)) { l.y += dy; found = true; }
-          else if (!collides(l.x, l.y - dy)) { l.y -= dy; found = true; }
+    /* Recalcule ancrages, flèches orthogonales et étiquettes d'après les
+       positions actuelles des boîtes (appelée pendant le drag des blocs). */
+    function redrawEdges() {
+      while (edgeLayer.firstChild) edgeLayer.removeChild(edgeLayer.firstChild);
+      while (labelLayer.firstChild) labelLayer.removeChild(labelLayer.firstChild);
+      var outEdges = {}, inEdges = {};
+      g.edges.forEach(function (e) {
+        (outEdges[e.from.key] = outEdges[e.from.key] || []).push(e);
+        (inEdges[e.to.key] = inEdges[e.to.key] || []).push(e);
+      });
+      Object.keys(outEdges).forEach(function (k) {
+        outEdges[k].slice().sort(function (a, b) { return a.to.y - b.to.y; })
+          .forEach(function (e, i) { e.y1 = e.from.y + BOX_H * (i + 1) / (outEdges[k].length + 1); });
+      });
+      Object.keys(inEdges).forEach(function (k) {
+        inEdges[k].slice().sort(function (a, b) { return a.from.y - b.from.y; })
+          .forEach(function (e, i) { e.y2 = e.to.y + BOX_H * (i + 1) / (inEdges[k].length + 1); });
+      });
+      var labels = [];
+      g.edges.forEach(function (e) {
+        var x1 = e.from.x + BOX_W, y1 = e.y1;
+        var x2 = e.to.x, y2 = e.y2;
+        var d, lx, ly;
+        if (x2 - x1 >= 70) {
+          /* Sens normal : coude orthogonal dans le couloir entre boîtes. */
+          var midX = (x1 + x2) / 2 + (e.laneOffset || 0);
+          midX = Math.max(x1 + 18, Math.min(x2 - 18, midX));
+          d = 'M' + x1 + ',' + y1 + ' H' + midX + ' V' + y2 + ' H' + x2;
+          lx = Math.max(x1 + 38, Math.min(x2 - 38, midX));
+          ly = (y1 + y2) / 2;
+        } else {
+          /* Retour / chevauchement horizontal : couloir au-dessus ou en
+             dessous des deux boîtes, toujours en angles droits. */
+          var lane = e.channelLane || 0;
+          var cy = e.channel === 'top'
+            ? Math.min(e.from.y, e.to.y) - 46 - lane * 20
+            : Math.max(e.from.y, e.to.y) + BOX_H + 46 + lane * 20;
+          var ax = x1 + 36, bx = x2 - 36;
+          d = 'M' + x1 + ',' + y1 + ' H' + ax + ' V' + cy + ' H' + bx + ' V' + y2 + ' H' + x2;
+          lx = (ax + bx) / 2; ly = cy;
         }
-        if (!found) l.y += 20;
-      }
-      placed.push({ x1: l.x - l.w / 2, y1: l.y - l.h / 2, x2: l.x + l.w / 2, y2: l.y + l.h / 2 });
-      if (Math.abs(l.y - l.ay) > 26)
-        el('path', { d: 'M' + l.ax + ',' + l.ay + ' V' + l.y, 'class': 'diagram-label-leader' }, labelLayer);
-      var grp = el('g', { 'class': 'diagram-label' }, labelLayer);
-      var title = el('title', null, grp); title.textContent = l.title;
-      el('rect', { x: l.x - l.w / 2, y: l.y - l.h / 2, width: l.w, height: l.h, rx: 4 }, grp);
-      txt(grp, l.x, l.y + 4, l.text, '', 'middle');
-    });
+        el('path', { d: d, 'class': 'diagram-edge', 'marker-end': 'url(#dg-arrow)' }, edgeLayer);
+        labels.push({ x: lx, y: ly, ax: lx, ay: ly, text: e.label, title: e.itemName });
+      });
+      /* Étiquettes de débit : aucun chevauchement avec les boîtes ni entre elles. */
+      var boxes = g.nodes.map(function (n) {
+        return { x1: n.x - 3, y1: n.y - 3, x2: n.x + BOX_W + 3, y2: n.y + BOX_H + 3 };
+      });
+      labels.forEach(function (l) {
+        l.w = Math.max(48, textWidth(l.text, '700 11.5px system-ui, sans-serif') + 14);
+        l.h = 19;
+      });
+      labels.sort(function (a, b) { return a.x - b.x || a.y - b.y; });
+      var placed = [];
+      labels.forEach(function (l) {
+        function collides(x, y) {
+          var r = { x1: x - l.w / 2, y1: y - l.h / 2, x2: x + l.w / 2, y2: y + l.h / 2 };
+          return boxes.concat(placed).some(function (q) {
+            return r.x1 < q.x2 && r.x2 > q.x1 && r.y1 < q.y2 && r.y2 > q.y1;
+          });
+        }
+        if (collides(l.x, l.y)) {
+          var found = false;
+          for (var step = 1; step <= 14 && !found; step++) {
+            var dy = step * 20;
+            if (!collides(l.x, l.y + dy)) { l.y += dy; found = true; }
+            else if (!collides(l.x, l.y - dy)) { l.y -= dy; found = true; }
+          }
+          if (!found) l.y += 20;
+        }
+        placed.push({ x1: l.x - l.w / 2, y1: l.y - l.h / 2, x2: l.x + l.w / 2, y2: l.y + l.h / 2 });
+        if (Math.abs(l.y - l.ay) > 26)
+          el('path', { d: 'M' + l.ax + ',' + l.ay + ' V' + l.y, 'class': 'diagram-label-leader' }, labelLayer);
+        var grp = el('g', { 'class': 'diagram-label' }, labelLayer);
+        var title = el('title', null, grp); title.textContent = l.title;
+        el('rect', { x: l.x - l.w / 2, y: l.y - l.h / 2, width: l.w, height: l.h, rx: 4 }, grp);
+        txt(grp, l.x, l.y + 4, l.text, '', 'middle');
+      });
+    }
+    redrawEdges();
 
     /* --- Boîtes --- */
     var nodeLayer = el('g', { 'class': 'diagram-nodes' }, world);
     g.nodes.forEach(function (n) {
       var cls = 'diagram-node' + (n.isFinal ? ' is-final' : '') + (n.isRaw ? ' is-raw' : '');
-      var grp = el('g', { 'class': cls, transform: 'translate(' + n.x + ',' + n.y + ')' }, nodeLayer);
+      var grp = el('g', { 'class': cls, 'data-key': n.key, transform: 'translate(' + n.x + ',' + n.y + ')' }, nodeLayer);
+      n.el = grp;
       var title = el('title', null, grp);
       title.textContent = n.name + (n.rate != null ? ' — ' + ctx.fmt(n.rate) + ' ' + ctx.t('perMin') : '');
       el('rect', { x: 0, y: 0, width: BOX_W, height: BOX_H, rx: 8 }, grp);
@@ -399,13 +437,23 @@
     function apply() {
       world.setAttribute('transform', 'translate(' + view.x + ',' + view.y + ') scale(' + view.k + ')');
     }
+    function bounds() {
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      g.nodes.forEach(function (n) {
+        minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + BOX_W); maxY = Math.max(maxY, n.y + BOX_H);
+      });
+      /* Marge pour les couloirs de retour et les étiquettes. */
+      return { x: minX - PAD, y: minY - PAD - 40, width: (maxX - minX) + PAD * 2, height: (maxY - minY) + PAD * 2 + 80 };
+    }
     function fit() {
       var r = viewport.getBoundingClientRect();
       var w = Math.max(r.width, 280), h = Math.max(r.height, 300);
-      view.k = Math.min(w / size.width, h / size.height, 1.4);
+      var b = bounds();
+      view.k = Math.min(w / b.width, h / b.height, 1.4);
       if (!(view.k > 0)) view.k = 1;
-      view.x = (w - size.width * view.k) / 2;
-      view.y = (h - size.height * view.k) / 2;
+      view.x = (w - b.width * view.k) / 2 - b.x * view.k;
+      view.y = (h - b.height * view.k) / 2 - b.y * view.k;
       apply();
     }
     /* Vue initiale lisible : ajustée si elle reste lisible, sinon zoom
@@ -413,11 +461,12 @@
     function initial() {
       var r = viewport.getBoundingClientRect();
       var w = Math.max(r.width, 280), h = Math.max(r.height, 300);
-      var fitK = Math.min(w / size.width, h / size.height);
+      var b = bounds();
+      var fitK = Math.min(w / b.width, h / b.height);
       if (fitK >= 0.78) { fit(); return; }
       view.k = Math.min(0.88, Math.max(0.6, w / 480));
-      view.x = 10;
-      view.y = Math.min(10, (h - size.height * view.k) / 2);
+      view.x = 10 - b.x * view.k;
+      view.y = Math.min(10, (h - b.height * view.k) / 2) - b.y * view.k;
       apply();
     }
     function zoomBy(f, cx, cy) {
@@ -434,9 +483,41 @@
       zoomBy(ev.deltaY < 0 ? 1.12 : 1 / 1.12, ev.clientX - r.left, ev.clientY - r.top);
     }, { passive: false });
     var pointers = {}, pinchDist = 0, last = null;
+    var nodeDrag = null, redrawQueued = false;
+    function queueRedraw() {
+      if (redrawQueued) return;
+      redrawQueued = true;
+      requestAnimationFrame(function () { redrawQueued = false; redrawEdges(); });
+    }
+    function nodeFromEvent(ev) {
+      var t = ev.target;
+      var grp = t && t.closest ? t.closest('.diagram-node') : null;
+      if (!grp) return null;
+      var key = grp.getAttribute('data-key');
+      for (var i = 0; i < g.nodes.length; i++) if (g.nodes[i].key === key) return g.nodes[i];
+      return null;
+    }
     viewport.addEventListener('pointerdown', function (ev) {
+      if (ev.pointerType === 'mouse' && ev.button > 0) return;
       viewport.setPointerCapture(ev.pointerId);
       pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length === 1) {
+        var node = nodeFromEvent(ev);
+        if (node) {
+          /* Drag sur un bloc : il bouge, le fond ne pan pas. */
+          nodeDrag = { node: node, id: ev.pointerId, startX: ev.clientX, startY: ev.clientY, origX: node.x, origY: node.y, moved: false };
+          node.el.classList.add('is-dragging');
+          nodeLayer.appendChild(node.el); /* au premier plan */
+          last = null;
+          return;
+        }
+      } else if (nodeDrag) {
+        /* Deuxième doigt : on bascule en pinch zoom, drag annulé proprement. */
+        nodeDrag.node.el.classList.remove('is-dragging');
+        if (nodeDrag.moved) notifyPositions();
+        nodeDrag = null;
+      }
       last = { x: ev.clientX, y: ev.clientY };
       viewport.classList.add('is-panning');
     });
@@ -452,6 +533,15 @@
           zoomBy(dist / pinchDist, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
         }
         pinchDist = dist; last = null;
+      } else if (nodeDrag && ev.pointerId === nodeDrag.id) {
+        var dx = (ev.clientX - nodeDrag.startX) / view.k;
+        var dy = (ev.clientY - nodeDrag.startY) / view.k;
+        if (Math.abs(ev.clientX - nodeDrag.startX) + Math.abs(ev.clientY - nodeDrag.startY) > 2) nodeDrag.moved = true;
+        nodeDrag.node.x = nodeDrag.origX + dx;
+        nodeDrag.node.y = nodeDrag.origY + dy;
+        nodeDrag.node.custom = true;
+        nodeDrag.node.el.setAttribute('transform', 'translate(' + nodeDrag.node.x + ',' + nodeDrag.node.y + ')');
+        queueRedraw();
       } else if (last) {
         view.x += ev.clientX - last.x; view.y += ev.clientY - last.y;
         last = { x: ev.clientX, y: ev.clientY }; apply();
@@ -459,7 +549,14 @@
     });
     function endPointer(ev) {
       delete pointers[ev.pointerId];
+      if (nodeDrag && ev.pointerId === nodeDrag.id) {
+        nodeDrag.node.el.classList.remove('is-dragging');
+        redrawEdges();
+        if (nodeDrag.moved) notifyPositions();
+        nodeDrag = null;
+      }
       if (!Object.keys(pointers).length) { last = null; pinchDist = 0; viewport.classList.remove('is-panning'); }
+      else last = null;
     }
     viewport.addEventListener('pointerup', endPointer);
     viewport.addEventListener('pointercancel', endPointer);

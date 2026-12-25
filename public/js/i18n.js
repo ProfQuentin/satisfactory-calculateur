@@ -19,7 +19,7 @@
       altForSteps: 'Recettes alternatives par étape',
       altForStepsHint: 'Choisissez la recette de chaque étape, produit final compris. Seules les recettes débloquées dans l’onglet « Recettes alternatives » sont proposées.',
       defaultRecipe: 'Recette par défaut', schema: 'Schéma', detail: 'Détail',
-      fitScreen: 'Ajuster à l’écran', zoomIn: 'Zoomer', zoomOut: 'Dézoomer',
+      fitScreen: 'Ajuster à l’écran', resetLayout: 'Réinitialiser la disposition', zoomIn: 'Zoomer', zoomOut: 'Dézoomer',
       totalPower: 'Puissance totale', rawInputs: 'Matières premières', machines: 'Machines',
       production: 'Production', step: 'Étape', recipe: 'Recette', power: 'Puissance',
       finalProduct: 'Produit final', rawMaterial: 'Matière première', perMin: '/min', mw: 'MW',
@@ -72,7 +72,7 @@
       altitude: 'altitude', unlockFree: 'Ouverture : libre', unlockPower: 'Ouverture : énergie requise',
       unlockItems: 'Ouverture : pièces requises', guards: 'Gardé par',
       slugBlue: 'Limaces bleues', slugYellow: 'Limaces jaunes', slugPurple: 'Limaces violettes',
-      diagramHint: 'Glissez pour déplacer, molette ou pincement pour zoomer.',
+      diagramHint: 'Attrapez un bloc pour le déplacer, glissez le fond pour naviguer, molette ou pincement pour zoomer.',
       byproduct: 'Sous-produit', extraction: 'Extraction', count: 'Nombre', capacityWarning: 'capacité du transport dépassée'
     },
     en: {
@@ -91,7 +91,7 @@
       altForSteps: 'Alternate recipes per step',
       altForStepsHint: 'Pick the recipe for each step, final product included. Only recipes unlocked in the “Alternate recipes” tab are offered.',
       defaultRecipe: 'Default recipe', schema: 'Diagram', detail: 'Detail',
-      fitScreen: 'Fit to screen', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
+      fitScreen: 'Fit to screen', resetLayout: 'Reset layout', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
       totalPower: 'Total power', rawInputs: 'Raw materials', machines: 'Machines',
       production: 'Production', step: 'Step', recipe: 'Recipe', power: 'Power',
       finalProduct: 'Final product', rawMaterial: 'Raw material', perMin: '/min', mw: 'MW',
@@ -144,7 +144,7 @@
       altitude: 'altitude', unlockFree: 'Opening: free', unlockPower: 'Opening: power required',
       unlockItems: 'Opening: parts required', guards: 'Guarded by',
       slugBlue: 'Blue Power Slugs', slugYellow: 'Yellow Power Slugs', slugPurple: 'Purple Power Slugs',
-      diagramHint: 'Drag to pan, scroll or pinch to zoom.',
+      diagramHint: 'Grab a block to move it, drag the background to pan, scroll or pinch to zoom.',
       byproduct: 'By-product', extraction: 'Extraction', count: 'Count', capacityWarning: 'transport capacity exceeded'
     },
     es: {
@@ -163,7 +163,7 @@
       altForSteps: 'Recetas alternativas por paso',
       altForStepsHint: 'Elige la receta de cada paso, incluido el producto final. Solo se ofrecen las recetas desbloqueadas en la pestaña «Recetas alternativas».',
       defaultRecipe: 'Receta por defecto', schema: 'Esquema', detail: 'Detalle',
-      fitScreen: 'Ajustar a la pantalla', zoomIn: 'Acercar', zoomOut: 'Alejar',
+      fitScreen: 'Ajustar a la pantalla', resetLayout: 'Restablecer la disposición', zoomIn: 'Acercar', zoomOut: 'Alejar',
       totalPower: 'Potencia total', rawInputs: 'Materias primas', machines: 'Máquinas',
       production: 'Producción', step: 'Paso', recipe: 'Receta', power: 'Potencia',
       finalProduct: 'Producto final', rawMaterial: 'Materia prima', perMin: '/min', mw: 'MW',
@@ -216,7 +216,7 @@
       altitude: 'altitud', unlockFree: 'Apertura: libre', unlockPower: 'Apertura: energía necesaria',
       unlockItems: 'Apertura: piezas necesarias', guards: 'Custodiado por',
       slugBlue: 'Babosas azules', slugYellow: 'Babosas amarillas', slugPurple: 'Babosas moradas',
-      diagramHint: 'Arrastra para desplazar, rueda o pellizco para acercar.',
+      diagramHint: 'Agarra un bloque para moverlo, arrastra el fondo para navegar, rueda o pellizco para acercar.',
       byproduct: 'Subproducto', extraction: 'Extracción', count: 'Cantidad', capacityWarning: 'capacidad de transporte superada'
     },
     ar: {
@@ -235,7 +235,7 @@
       altForSteps: 'الوصفات البديلة لكل خطوة',
       altForStepsHint: 'اختر وصفة كل خطوة، بما فيها المنتج النهائي. تُعرض فقط الوصفات المفتوحة في تبويب «الوصفات البديلة».',
       defaultRecipe: 'الوصفة الافتراضية', schema: 'المخطط', detail: 'التفاصيل',
-      fitScreen: 'ملاءمة الشاشة', zoomIn: 'تكبير', zoomOut: 'تصغير',
+      fitScreen: 'ملاءمة الشاشة', resetLayout: 'إعادة تعيين التخطيط', zoomIn: 'تكبير', zoomOut: 'تصغير',
       totalPower: 'الطاقة الكلية', rawInputs: 'المواد الخام', machines: 'الآلات',
       production: 'الإنتاج', step: 'الخطوة', recipe: 'الوصفة', power: 'الطاقة',
       finalProduct: 'المنتج النهائي', rawMaterial: 'مادة خام', perMin: '/دقيقة', mw: 'ميغاواط',
@@ -288,7 +288,7 @@
       altitude: 'الارتفاع', unlockFree: 'الفتح: حر', unlockPower: 'الفتح: طاقة مطلوبة',
       unlockItems: 'الفتح: قطع مطلوبة', guards: 'يحرسه',
       slugBlue: 'البزاقات الزرقاء', slugYellow: 'البزاقات الصفراء', slugPurple: 'البزاقات البنفسجية',
-      diagramHint: 'اسحب للتحريك، والعجلة أو القرص للتكبير.',
+      diagramHint: 'أمسك كتلة لتحريكها، واسحب الخلفية للتنقل، والعجلة أو القرص للتكبير.',
       byproduct: 'منتج جانبي', extraction: 'الاستخراج', count: 'العدد', capacityWarning: 'تم تجاوز سعة النقل'
     },
     sq: {
@@ -307,7 +307,7 @@
       altForSteps: 'Receta alternative për çdo hap',
       altForStepsHint: 'Zgjidh recetën e çdo hapi, përfshirë produktin final. Ofrohen vetëm recetat e zhbllokuara në skedën «Receta alternative».',
       defaultRecipe: 'Receta parazgjedhur', schema: 'Skema', detail: 'Detaji',
-      fitScreen: 'Përshtat në ekran', zoomIn: 'Zmadho', zoomOut: 'Zvogëlo',
+      fitScreen: 'Përshtat në ekran', resetLayout: 'Rivendos renditjen', zoomIn: 'Zmadho', zoomOut: 'Zvogëlo',
       totalPower: 'Fuqia totale', rawInputs: 'Lëndët e para', machines: 'Makinat',
       production: 'Prodhimi', step: 'Hapi', recipe: 'Receta', power: 'Fuqia',
       finalProduct: 'Produkti final', rawMaterial: 'Lëndë e parë', perMin: '/min', mw: 'MW',
@@ -360,7 +360,7 @@
       altitude: 'lartësia', unlockFree: 'Hapja: e lirë', unlockPower: 'Hapja: energji e nevojshme',
       unlockItems: 'Hapja: pjesë të nevojshme', guards: 'Ruhet nga',
       slugBlue: 'Kërmij blu', slugYellow: 'Kërmij të verdhë', slugPurple: 'Kërmij vjollcë',
-      diagramHint: 'Tërhiq për të lëvizur, rrota ose shtrëngimi për të zmadhuar.',
+      diagramHint: 'Kap një bllok për ta lëvizur, tërhiq sfondin për të lundruar, rrota ose shtrëngimi për të zmadhuar.',
       byproduct: 'Nënprodukt', extraction: 'Nxjerrja', count: 'Numri', capacityWarning: 'kapaciteti i transportit u tejkalua'
     }
   };

@@ -206,6 +206,7 @@
   var plans = [{ itemId: null, rate: 60 }];
   var options = { minerMk: 3, purity: 'normal', beltMk: 5, pipeMk: 2, recipeChoices: {},
     overclockExtractors: 100, overclockMachines: 100 };
+  var diagramPositions = {}; /* blocs du schéma déplacés à la main, par itemId */
   var user = null, lastResult = null, currentView = 'calc', currentTab = 'schema', achPlatform = 'pc';
   var MAX_PLANS = 8;
 
@@ -513,7 +514,9 @@
   function diagramCtx() {
     return {
       itemById: itemById, itemName: itemName, iconOf: iconOf, fmt: fmt, t: t,
-      machineNameOf: machineNameOf
+      machineNameOf: machineNameOf,
+      positions: diagramPositions,
+      onPositionsChange: function (pos) { diagramPositions = pos || {}; }
     };
   }
   function recalc() {
@@ -1096,7 +1099,7 @@
       saveBtn.disabled = true;
       api('/api/plans', {
         method: 'POST',
-        body: { name: name, data: { plans: plans, options: options } }
+        body: { name: name, data: { plans: plans, options: options, diagramPositions: diagramPositions } }
       }).then(function () {
         planName.value = ''; showMsg(t('planSaved')); loadSavedPlans();
       }).catch(function (err) { showMsg(errorText(err), true); })
@@ -1134,6 +1137,13 @@
                 options.overclockExtractors = clampClock(data.options.overclockExtractors);
                 options.overclockMachines = clampClock(data.options.overclockMachines);
                 syncOptionInputs();
+              }
+              diagramPositions = {};
+              if (data.diagramPositions && typeof data.diagramPositions === 'object') {
+                Object.keys(data.diagramPositions).forEach(function (k) {
+                  var v = data.diagramPositions[k];
+                  if (v && isFinite(v.x) && isFinite(v.y)) diagramPositions[k] = { x: +v.x, y: +v.y };
+                });
               }
               renderPlans(); recalc();
               closeAccount(); switchView('calc'); toast(t('planLoaded'));

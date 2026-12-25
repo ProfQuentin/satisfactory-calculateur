@@ -332,6 +332,10 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .diagram-arrowhead { fill: var(--accent); }
 .diagram-label rect { fill: var(--bg); stroke: var(--border); }
 .diagram-label text { fill: var(--text); font-size: 11.5px; font-weight: 700; }
+.diagram-node { cursor: grab; }
+.diagram-node.is-dragging { cursor: grabbing; }
+.diagram-node.is-dragging rect { stroke: var(--accent); stroke-width: 2.6; }
+.diagram-viewport { user-select: none; -webkit-user-select: none; }
 .diagram-node rect { fill: var(--panel-2); stroke: var(--border); stroke-width: 1.6; }
 .diagram-node.is-final rect { fill: rgba(76,175,80,.22); stroke: var(--green); stroke-width: 2.4; }
 .diagram-node.is-raw rect { fill: rgba(250,149,73,.13); stroke: var(--accent-dark); stroke-dasharray: 5 3; }
