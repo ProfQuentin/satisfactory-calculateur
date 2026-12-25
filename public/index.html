@@ -63,6 +63,8 @@
     <li><button class="drawer-link" data-view="alt"><span class="drawer-ico" aria-hidden="true">🧪</span><span data-i18n="altRecipes">Recettes alternatives</span></button></li>
     <li><button class="drawer-link" data-view="progress"><span class="drawer-ico" aria-hidden="true">📈</span><span data-i18n="myProgress">Ma progression</span></button></li>
     <li><button class="drawer-link" data-view="achievements"><span class="drawer-ico" aria-hidden="true">🏆</span><span data-i18n="achievements">Succès &amp; trophées</span></button></li>
+    <li><button class="drawer-link" data-view="guide"><span class="drawer-ico" aria-hidden="true">📖</span><span data-i18n="guide">Guide — comment ça marche</span></button></li>
+    <li><button class="drawer-link" data-view="lore"><span class="drawer-ico" aria-hidden="true">📜</span><span data-i18n="lore">L’histoire du jeu</span></button></li>
   </ul>
   <div class="drawer-lang">
     <label for="lang-select" data-i18n="language">Langue</label>
@@ -106,7 +108,30 @@
         <label><span data-i18n="pipeMk">Tuyau</span>
           <select id="opt-pipe"><option value="1">Mk.1</option><option value="2" selected>Mk.2</option></select>
         </label>
+        <div class="oc-control">
+          <span class="oc-label"><span data-i18n="overclockExtractors">Boost foreuses / extracteurs</span>
+            <strong class="oc-value" id="opt-oc-extractors-value">100 %</strong></span>
+          <input type="range" id="opt-oc-extractors" min="100" max="250" step="5" value="100">
+          <span class="oc-presets">
+            <button type="button" class="oc-preset is-active" data-oc="overclockExtractors" data-value="100">100 %</button>
+            <button type="button" class="oc-preset" data-oc="overclockExtractors" data-value="150">150 %</button>
+            <button type="button" class="oc-preset" data-oc="overclockExtractors" data-value="200">200 %</button>
+            <button type="button" class="oc-preset" data-oc="overclockExtractors" data-value="250">250 %</button>
+          </span>
+        </div>
+        <div class="oc-control">
+          <span class="oc-label"><span data-i18n="overclockMachines">Boost machines de production</span>
+            <strong class="oc-value" id="opt-oc-machines-value">100 %</strong></span>
+          <input type="range" id="opt-oc-machines" min="100" max="250" step="5" value="100">
+          <span class="oc-presets">
+            <button type="button" class="oc-preset is-active" data-oc="overclockMachines" data-value="100">100 %</button>
+            <button type="button" class="oc-preset" data-oc="overclockMachines" data-value="150">150 %</button>
+            <button type="button" class="oc-preset" data-oc="overclockMachines" data-value="200">200 %</button>
+            <button type="button" class="oc-preset" data-oc="overclockMachines" data-value="250">250 %</button>
+          </span>
+        </div>
       </div>
+      <p class="hint" data-i18n="overclockHint">Surcadence : 100 % = normal, 250 % = maximum. Chaque +50 % demande 1 éclat de puissance par machine, et la consommation électrique grimpe plus vite que la production.</p>
       <h3 class="sub-title" data-i18n="altForSteps">Recettes alternatives par étape</h3>
       <p class="hint" data-i18n="altForStepsHint">Choisissez la recette de chaque étape, produit final compris. Seules les recettes débloquées dans l'onglet « Recettes alternatives » sont proposées.</p>
       <div id="alt-choices"></div>
@@ -176,6 +201,18 @@
     <div id="ach-list" class="ach-list"></div>
   </section>
 
+  <!-- ===== Guide ===== -->
+  <section id="view-guide" class="view" hidden>
+    <h1 class="view-title" data-i18n="guide">Guide — comment ça marche</h1>
+    <div id="guide-content"></div>
+  </section>
+
+  <!-- ===== Histoire du jeu ===== -->
+  <section id="view-lore" class="view" hidden>
+    <h1 class="view-title" data-i18n="lore">L’histoire du jeu</h1>
+    <div id="lore-content"></div>
+  </section>
+
   <!-- ===== À propos ===== -->
   <section id="view-about" class="view" hidden>
     <h1 class="view-title" data-i18n="about">À propos</h1>
@@ -217,6 +254,8 @@
 <script src="js/data-recipes.js"></script>
 <script src="js/data-alt.js"></script>
 <script src="js/data-world.js"></script>
+<script src="js/data-map.js"></script>
+<script src="js/data-guide.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/diagram.js"></script>

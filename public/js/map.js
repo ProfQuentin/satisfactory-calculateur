@@ -1,11 +1,12 @@
-/* map.js — carte schématique zoomable (biomes, collectibles) + bestiaire.
-   Données tolérantes (SAT_WORLD) :
-     biomes: [{id, name:{…}|name, x?,y?,w?,h?, color?, description?}]
-     collectibles: {somersloop:{total,icon?}, mercer:{…}, drives:{…}, slugs:{…}}
-                   | [{id|key, name, total|count, icon}]
-     creatures|bestiary: [{id, name, img|image, health|hp, damage, hostile|behavior, description, drops}]
-   ctx = {t, fmt, localName, state, onCollectible(key, value), iconFallback(name)}
-   state.collectibles = {somersloop:n, mercer:n, drives:n, slugs:n} (clés libres tolérées) */
+/* map.js — carte interactive réelle du monde Satisfactory + bestiaire.
+   Fond : img/map.jpg (wiki officiel), marqueurs : SAT_MAP (data-map.js,
+   positions du niveau du jeu 1.2.4) — 459 nœuds de ressources par type et
+   pureté, 118 puits + 17 cœurs, 31 geysers, 106 Somersloops, 298 sphères
+   Mercer, 118 disques durs, 1 242 limaces de puissance.
+   ctx = {t, fmt, localName, itemName, state, onCollectible(key, value),
+          onMarkerCollected(key, id, collected)}
+   state.collectibles = compteurs par catégorie ; state.collected = {id: true}
+   pour le suivi marqueur par marqueur (synchronisé avec le compte). */
 (function () {
   'use strict';
   var NS = 'http://www.w3.org/2000/svg';
@@ -24,9 +25,27 @@
     'hard-drive': 'drives',
     slugs: 'slugs', slug: 'slugs', powerSlugs: 'slugs', 'power-slug': 'slugs'
   };
-  var BIOME_COLORS = ['#3f6b4f', '#8a6d3b', '#5b7a99', '#7a4a56', '#4f7a72', '#96702f',
-    '#5d5a8a', '#6e8a3f', '#99684a', '#476b8a', '#7d5a3a', '#557a4f', '#8a5a7a', '#3f7a7a',
-    '#a07a3f', '#6a6e4f', '#7a6a99', '#4a8a6b', '#995a4a', '#5a7a3f'];
+  /* Couches de marqueurs : clé SAT_MAP, objet pour le nom localisé, couleur. */
+  var NODE_LAYERS = [
+    ['iron', 'iron-ore', '#c8ccd4'], ['copper', 'copper-ore', '#e08a4c'],
+    ['limestone', 'limestone', '#e6ddc8'], ['coal', 'coal', '#4a4a52'],
+    ['caterium', 'caterium-ore', '#f2c94c'], ['quartz', 'raw-quartz', '#f2a7c3'],
+    ['sulfur', 'sulfur', '#f7e731'], ['bauxite', 'bauxite', '#c96f4a'],
+    ['uranium', 'uranium', '#7ee787'], ['sam', 'sam', '#b388ff'],
+    ['oil', 'crude-oil', '#8e6cc8']
+  ];
+  var WELL_LAYERS = [
+    ['well-water', 'water', '#4cc3ff'], ['well-nitrogen', 'nitrogen-gas', '#7ee0d2'],
+    ['well-oil', 'crude-oil', '#8e6cc8']
+  ];
+  var COLLECT_LAYERS = [
+    ['somersloop', 'somersloop', 'img/icons/somersloop.png', true],
+    ['mercer', 'mercer', 'img/icons/mercer-sphere.png', true],
+    ['harddrive', 'drives', 'img/icons/hard-drive.png', true],
+    ['slug-blue', 'slugs', 'img/icons/blue-power-slug.png', false],
+    ['slug-yellow', 'slugs', 'img/icons/yellow-power-slug.png', false],
+    ['slug-purple', 'slugs', 'img/icons/purple-power-slug.png', false]
+  ];
 
   function h(tag, cls, text) {
     var n = document.createElement(tag);
@@ -82,7 +101,6 @@
       var nm = ctx.localName(c, null);
       if (nm && nm !== c.id) defs[key].name = nm;
     });
-    /* compteurs simples {somersloop:106,…} */
     if (raw && !Array.isArray(raw)) Object.keys(raw).forEach(function (k) {
       var key = KEY_ALIASES[k] || k;
       if (typeof raw[k] === 'number' && defs[key]) defs[key].total = raw[k];
@@ -93,85 +111,208 @@
   function render(container, world, ctx) {
     container.innerHTML = '';
     world = world || {};
-    var biomes = asArray(world.biomes);
     var creatures = asArray(world.creatures || world.bestiary);
     var defs = collectibleDefs(world, ctx);
     if (!ctx.state.collectibles) ctx.state.collectibles = {};
+    if (!ctx.state.collected) ctx.state.collected = {};
+    var MAP = (typeof SAT_MAP !== 'undefined') ? SAT_MAP : null;
 
     container.appendChild(h('p', 'hint', ctx.t('mapHint')));
+    if (!MAP) {
+      container.appendChild(h('p', 'empty-state', ctx.t('noData')));
+      return { fit: function () {} };
+    }
+    var B = MAP.bounds, W = 1000, H = 1000;
+    function px(x) { return (x - B.minX) / B.size * W; }
+    function py(y) { return (y - B.minY) / B.size * H; }
+    /* nom de biome localisé : correspondance par nom anglais avec data-world */
+    var biomeLocal = {};
+    asArray(world.biomes).forEach(function (b) {
+      var en = b.name && b.name.en;
+      if (en) biomeLocal[en] = ctx.localName(b, en);
+    });
+    function biomeName(idx) {
+      var en = MAP.biomes[idx] || '';
+      return biomeLocal[en] || en;
+    }
+    function layerLabel(key, itemId) {
+      if (key === 'geyser') return ctx.t('geysers');
+      if (key === 'cores') return ctx.t('wellCores');
+      if (key.indexOf('well-') === 0) return ctx.t('resourceWell') + ' — ' + ctx.itemName(itemId);
+      if (key === 'somersloop') return ctx.t('somersloop');
+      if (key === 'mercer') return ctx.t('mercer');
+      if (key === 'harddrive') return ctx.t('drives');
+      if (key === 'slug-blue') return ctx.t('slugBlue');
+      if (key === 'slug-yellow') return ctx.t('slugYellow');
+      if (key === 'slug-purple') return ctx.t('slugPurple');
+      return ctx.itemName(itemId);
+    }
 
-    /* Filtres */
+    /* --- Recherche --- */
+    var searchWrap = h('div', 'map-search');
+    var search = document.createElement('input');
+    search.type = 'search'; search.placeholder = ctx.t('mapSearch');
+    search.setAttribute('aria-label', ctx.t('mapSearch'));
+    var searchResults = h('div', 'map-search-results');
+    searchWrap.appendChild(search); searchWrap.appendChild(searchResults);
+    container.appendChild(searchWrap);
+
+    /* --- Filtres --- */
+    var filtersWrap = document.createElement('details');
+    filtersWrap.className = 'panel map-filters-wrap';
+    if (window.innerWidth > 640) filtersWrap.open = true;
+    var filtersSummary = h('summary', 'map-filters-summary', ctx.t('filters'));
+    filtersWrap.appendChild(filtersSummary);
     var filters = h('div', 'map-filters');
-    var showBiomes = true, showCollectibles = true;
-    function filterToggle(label, initial, onChange) {
+    filtersWrap.appendChild(filters);
+    var layerState = {};   /* key -> {on, group, purityFilter} */
+    var purityOn = [true, true, true];
+    var hideCollected = false;
+    function filterGroup(titleKey) {
+      var box = h('div', 'map-filter-group');
+      box.appendChild(h('strong', 'map-filter-title', ctx.t(titleKey)));
+      var list = h('div', 'map-filter-list');
+      box.appendChild(list); filters.appendChild(box);
+      return list;
+    }
+    function layerToggle(list, key, label, count, initial, color) {
       var lab = h('label', 'check-label');
       var cb = document.createElement('input');
       cb.type = 'checkbox'; cb.checked = initial;
-      cb.addEventListener('change', function () { onChange(cb.checked); });
-      lab.appendChild(cb); lab.appendChild(h('span', null, label));
-      return lab;
+      cb.dataset.layer = key;
+      cb.addEventListener('change', function () {
+        layerState[key].on = cb.checked; refreshMarkers();
+      });
+      lab.appendChild(cb);
+      if (color) { var dot = h('span', 'biome-dot'); dot.style.background = color; lab.appendChild(dot); }
+      lab.appendChild(h('span', null, label + ' (' + ctx.fmt(count, 0) + ')'));
+      list.appendChild(lab);
+      layerState[key] = { on: initial, checkbox: cb };
+      return cb;
     }
-    filters.appendChild(h('strong', null, ctx.t('filters') + ' :'));
-    filters.appendChild(filterToggle(ctx.t('showBiomes'), true, function (v) {
-      showBiomes = v; biomeLayer.style.display = v ? '' : 'none';
-      legend.style.display = v ? '' : 'none';
-    }));
-    filters.appendChild(filterToggle(ctx.t('showCollectibles'), true, function (v) {
-      showCollectibles = v; countersBox.style.display = v ? '' : 'none';
-    }));
-    container.appendChild(filters);
+    var resList = filterGroup('resources');
+    NODE_LAYERS.forEach(function (l) {
+      layerToggle(resList, l[0], layerLabel(l[0], l[1]), (MAP.layers[l[0]] || []).length, true, l[2]);
+    });
+    var purityBox = h('div', 'map-filter-group');
+    purityBox.appendChild(h('strong', 'map-filter-title', ctx.t('purity')));
+    var purityList = h('div', 'map-filter-list');
+    ['impure', 'normal', 'pure'].forEach(function (p, i) {
+      var lab = h('label', 'check-label');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = true;
+      cb.addEventListener('change', function () { purityOn[i] = cb.checked; refreshMarkers(); });
+      lab.appendChild(cb); lab.appendChild(h('span', null, ctx.t(p)));
+      purityList.appendChild(lab);
+    });
+    purityBox.appendChild(purityList); filters.appendChild(purityBox);
+    var wellList = filterGroup('wellsGeysers');
+    WELL_LAYERS.forEach(function (l) {
+      layerToggle(wellList, l[0], layerLabel(l[0], l[1]), (MAP.layers[l[0]] || []).length, true, l[2]);
+    });
+    layerToggle(wellList, 'cores', layerLabel('cores'), (MAP.layers.cores || []).length, true, '#ffd166');
+    layerToggle(wellList, 'geyser', layerLabel('geyser'), (MAP.layers.geyser || []).length, true, '#ff9f6e');
+    var collList = filterGroup('collectibles');
+    COLLECT_LAYERS.forEach(function (l) {
+      layerToggle(collList, l[0], layerLabel(l[0]), (MAP.layers[l[0]] || []).length, l[3], null);
+    });
+    var hideLab = h('label', 'check-label');
+    var hideCb = document.createElement('input');
+    hideCb.type = 'checkbox';
+    hideCb.addEventListener('change', function () { hideCollected = hideCb.checked; refreshMarkers(); });
+    hideLab.appendChild(hideCb); hideLab.appendChild(h('span', null, ctx.t('hideCollected')));
+    collList.appendChild(hideLab);
+    container.appendChild(filtersWrap);
 
-    /* --- Carte schématique SVG --- */
+    /* --- Carte --- */
     var viewport = h('div', 'map-viewport');
     container.appendChild(viewport);
-    var W = 1000, H = 760;
     var svg = svgEl('svg', { 'class': 'map-svg', role: 'img', 'aria-label': ctx.t('mapBestiary') }, viewport);
     var worldG = svgEl('g', null, svg);
-    /* fond + grille */
-    svgEl('rect', { x: 0, y: 0, width: W, height: H, 'class': 'map-bg' }, worldG);
-    for (var gx = 0; gx <= W; gx += 100) svgEl('line', { x1: gx, y1: 0, x2: gx, y2: H, 'class': 'map-grid' }, worldG);
-    for (var gy = 0; gy <= H; gy += 100) svgEl('line', { x1: 0, y1: gy, x2: W, y2: gy, 'class': 'map-grid' }, worldG);
+    svgEl('rect', { x: -200, y: -200, width: W + 400, height: H + 400, 'class': 'map-sea' }, worldG);
+    var mapImg = svgEl('image', { x: 0, y: 0, width: W, height: H, href: 'img/map.jpg',
+      preserveAspectRatio: 'none', 'class': 'map-image' }, worldG);
+    var labelLayer = svgEl('g', { 'class': 'map-labels' }, worldG);
+    (MAP.labels || []).forEach(function (l) {
+      var t = svgEl('text', { x: px(l[1]), y: py(l[2]), 'text-anchor': 'middle', 'class': 'map-biome-label' }, labelLayer);
+      t.textContent = biomeName(l[0]);
+    });
+    var markerLayer = svgEl('g', { 'class': 'map-markers' }, worldG);
+    var popup = h('div', 'map-popup'); popup.hidden = true;
+    viewport.appendChild(popup);
 
-    var biomeLayer = svgEl('g', { 'class': 'map-biomes' }, worldG);
-    var legend = h('ul', 'biome-legend');
-    if (biomes.length) {
-      var cols = Math.ceil(Math.sqrt(biomes.length * W / H));
-      var rows = Math.ceil(biomes.length / cols);
-      biomes.forEach(function (b, i) {
-        var name = ctx.localName(b, b.id || '');
-        var color = b.color || BIOME_COLORS[i % BIOME_COLORS.length];
-        var hasPos = isFinite(b.x) && isFinite(b.y);
-        /* positions normalisées 0..1 ou en pixels de la carte 1000×760 */
-        var cx, cy, rx, ry;
-        if (hasPos) {
-          cx = b.x <= 1 ? b.x * W : b.x;
-          cy = b.y <= 1 ? b.y * H : b.y;
-          rx = (isFinite(b.w) ? (b.w <= 1 ? b.w * W : b.w) : W / cols) / 2;
-          ry = (isFinite(b.h) ? (b.h <= 1 ? b.h * H : b.h) : H / rows) / 2;
-        } else {
-          var col = i % cols, row = Math.floor(i / cols);
-          cx = (col + 0.5) * W / cols; cy = (row + 0.5) * H / rows;
-          rx = W / cols / 2 - 6; ry = H / rows / 2 - 6;
-        }
-        var g = svgEl('g', { 'class': 'map-biome' }, biomeLayer);
-        var title = svgEl('title', null, g);
-        title.textContent = name + (b.description ? ' — ' + ctx.localName({ name: b.description }, '') : '');
-        svgEl('ellipse', { cx: cx, cy: cy, rx: Math.max(rx, 30), ry: Math.max(ry, 24), fill: color }, g);
-        var label = svgEl('text', { x: cx, y: cy + 4, 'text-anchor': 'middle', 'class': 'map-biome-label' }, g);
-        label.textContent = name.length > 22 ? name.slice(0, 21) + '…' : name;
-        var li = h('li');
-        var dot = h('span', 'biome-dot'); dot.style.background = color;
-        li.appendChild(dot); li.appendChild(h('span', null, name));
-        legend.appendChild(li);
-      });
-    } else {
-      var t = svgEl('text', { x: W / 2, y: H / 2, 'text-anchor': 'middle', 'class': 'map-empty' }, biomeLayer);
-      t.textContent = ctx.t('noData');
+    var markers = [];  /* {key, data, el, collectKey, id} */
+    function isCollected(m) { return !!(m.id && ctx.state.collected[m.id]); }
+    function addMarker(key, data, build) {
+      var g = svgEl('g', { 'class': 'map-marker', 'data-layer': key }, markerLayer);
+      var m = { key: key, data: data, el: g, id: null, collectKey: null };
+      build(g, m);
+      g.addEventListener('click', function (ev) { ev.stopPropagation(); openPopup(m); });
+      markers.push(m);
+      return m;
     }
+    function nodeMarker(key, itemId, color) {
+      (MAP.layers[key] || []).forEach(function (d) {
+        addMarker(key, d, function (g, m) {
+          m.itemId = itemId; m.purity = d[3];
+          var c = svgEl('circle', { cx: px(d[0]), cy: py(d[1]), r: 8, fill: color,
+            'class': 'map-node purity-' + d[3] }, g);
+          m.shape = c;
+          var title = svgEl('title', null, g);
+          title.textContent = layerLabel(key, itemId) + ' — ' + ctx.t(['impure', 'normal', 'pure'][d[3]]);
+        });
+      });
+    }
+    NODE_LAYERS.forEach(function (l) { nodeMarker(l[0], l[1], l[2]); });
+    WELL_LAYERS.forEach(function (l) { nodeMarker(l[0], l[1], l[2]); });
+    (MAP.layers.geyser || []).forEach(function (d) {
+      addMarker('geyser', d, function (g, m) {
+        m.purity = d[3];
+        m.shape = svgEl('circle', { cx: px(d[0]), cy: py(d[1]), r: 8, fill: '#ff9f6e',
+          'class': 'map-node map-geyser purity-' + d[3] }, g);
+      });
+    });
+    (MAP.layers.cores || []).forEach(function (d) {
+      addMarker('cores', d, function (g, m) {
+        m.coreType = d[3];
+        m.shape = svgEl('rect', { x: px(d[0]) - 7, y: py(d[1]) - 7, width: 14, height: 14,
+          fill: '#ffd166', 'class': 'map-core' }, g);
+      });
+    });
+    COLLECT_LAYERS.forEach(function (l) {
+      (MAP.layers[l[0]] || []).forEach(function (d) {
+        addMarker(l[0], d, function (g, m) {
+          m.id = d[3]; m.collectKey = l[1];
+          var img = svgEl('image', { x: px(d[0]) - 11, y: py(d[1]) - 11, width: 22, height: 22,
+            href: l[2], 'class': 'map-collect-icon' }, g);
+          m.shape = img; m.cx = px(d[0]); m.cy = py(d[1]);
+          var title = svgEl('title', null, g);
+          title.textContent = layerLabel(l[0]);
+        });
+      });
+    });
 
-    /* zoom / pan carte */
+    /* zoom / pan */
     var view = { x: 0, y: 0, k: 1 };
-    function apply() { worldG.setAttribute('transform', 'translate(' + view.x + ',' + view.y + ') scale(' + view.k + ')'); }
+    function apply() {
+      worldG.setAttribute('transform', 'translate(' + view.x + ',' + view.y + ') scale(' + view.k + ')');
+      var r = Math.max(3.2, Math.min(10, 7.5 / view.k));
+      markers.forEach(function (m) {
+        if (!m.shape) return;
+        if (m.shape.tagName === 'circle') m.shape.setAttribute('r', r);
+        else if (m.shape.tagName === 'image') {
+          var s = Math.max(12, Math.min(30, 20 / view.k));
+          m.shape.setAttribute('width', s); m.shape.setAttribute('height', s);
+          m.shape.setAttribute('x', m.cx - s / 2); m.shape.setAttribute('y', m.cy - s / 2);
+        } else if (m.shape.tagName === 'rect') {
+          var s2 = r * 1.7;
+          m.shape.setAttribute('width', s2); m.shape.setAttribute('height', s2);
+          m.shape.setAttribute('x', px(m.data[0]) - s2 / 2);
+          m.shape.setAttribute('y', py(m.data[1]) - s2 / 2);
+        }
+      });
+      labelLayer.style.display = view.k > 2.6 ? 'none' : '';
+    }
     function fit() {
       var r = viewport.getBoundingClientRect();
       var w = Math.max(r.width, 280), hh = Math.max(r.height, 300);
@@ -182,13 +323,75 @@
     function zoomBy(f, cx, cy) {
       var r = viewport.getBoundingClientRect();
       cx = cx == null ? r.width / 2 : cx; cy = cy == null ? r.height / 2 : cy;
-      var k2 = Math.max(0.15, Math.min(6, view.k * f));
+      var k2 = Math.max(0.2, Math.min(14, view.k * f));
       view.x = cx - (cx - view.x) * (k2 / view.k);
       view.y = cy - (cy - view.y) * (k2 / view.k);
       view.k = k2; apply();
     }
+    function zoomTo(x, y, k) {
+      var r = viewport.getBoundingClientRect();
+      view.k = k || 2.4;
+      view.x = r.width / 2 - px(x) * view.k;
+      view.y = r.height / 2 - py(y) * view.k;
+      apply();
+    }
+    function refreshMarkers() {
+      markers.forEach(function (m) {
+        var on = layerState[m.key] && layerState[m.key].on;
+        if (on && m.purity != null && !purityOn[m.purity]) on = false;
+        var collected = isCollected(m);
+        if (on && collected && hideCollected) on = false;
+        m.el.style.display = on ? '' : 'none';
+        m.el.classList.toggle('is-collected', collected);
+      });
+    }
+
+    /* popup marqueur */
+    function openPopup(m) {
+      var d = m.data;
+      popup.innerHTML = '';
+      var close = h('button', 'map-popup-close', '✕');
+      close.addEventListener('click', function () { popup.hidden = true; });
+      popup.appendChild(close);
+      var title = m.key === 'cores' ? layerLabel('cores') + ' — ' + ctx.itemName(
+          m.coreType === 'water' ? 'water' : m.coreType === 'nitrogen' ? 'nitrogen-gas' : 'crude-oil')
+        : layerLabel(m.key, m.itemId);
+      popup.appendChild(h('strong', 'map-popup-title', title));
+      var lines = [];
+      if (m.purity != null) lines.push(ctx.t('purity') + ' : ' + ctx.t(['impure', 'normal', 'pure'][m.purity]));
+      lines.push(ctx.t('biome') + ' : ' + biomeName(d[m.key === 'cores' ? 4 : (m.id ? 4 : 4)]));
+      lines.push(ctx.t('coordinates') + ' : ' + ctx.fmt(d[0], 0) + ', ' + ctx.fmt(d[1], 0) +
+        ' · ' + ctx.t('altitude') + ' ' + ctx.fmt(d[2], 0) + ' m');
+      if (m.key === 'harddrive') {
+        if (d[5] === 0) lines.push(ctx.t('unlockFree'));
+        else if (d[5] === 1) lines.push(ctx.t('unlockPower') + ' : ' + ctx.fmt(d[6], 0) + ' MW');
+        else lines.push(ctx.t('unlockItems') + ' : ' + ctx.fmt(d[6], 0) + ' × ' + (MAP.items[d[7]] || ''));
+        var guards = d[8] >= 0 ? (MAP.guards[d[8]] || []) : [];
+        if (guards.length) lines.push(ctx.t('guards') + ' : ' +
+          guards.map(function (gi) { return MAP.threats[gi] || ''; }).filter(Boolean).join(', '));
+      }
+      lines.forEach(function (line) { popup.appendChild(h('p', 'map-popup-line', line)); });
+      if (m.id && m.collectKey) {
+        var collected = isCollected(m);
+        var btn = h('button', 'btn btn-small' + (collected ? ' btn-ghost' : ''),
+          collected ? ctx.t('markNotCollected') : ctx.t('markCollected'));
+        btn.addEventListener('click', function () {
+          var now = !isCollected(m);
+          if (ctx.onMarkerCollected) ctx.onMarkerCollected(m.collectKey, m.id, now);
+          refreshMarkers();
+          openPopup(m);
+          if (window.__satRefreshCounters) window.__satRefreshCounters();
+        });
+        popup.appendChild(btn);
+      }
+      popup.hidden = false;
+    }
+    viewport.addEventListener('click', function (ev) {
+      if (ev.target === svg || ev.target === mapImg) popup.hidden = true;
+    });
+
     var mapTools = h('div', 'map-tools');
-    [['−', ctx.t('zoomOut'), 1 / 1.3], ['+', ctx.t('zoomIn'), 1.3]].forEach(function (b) {
+    [['−', ctx.t('zoomOut'), 1 / 1.35], ['+', ctx.t('zoomIn'), 1.35]].forEach(function (b) {
       var btn = h('button', 'btn btn-small btn-ghost', b[0]);
       btn.title = b[1]; btn.setAttribute('aria-label', b[1]);
       btn.addEventListener('click', function () { zoomBy(b[2]); });
@@ -201,10 +404,11 @@
     viewport.addEventListener('wheel', function (ev) {
       ev.preventDefault();
       var r = viewport.getBoundingClientRect();
-      zoomBy(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.clientX - r.left, ev.clientY - r.top);
+      zoomBy(ev.deltaY < 0 ? 1.16 : 1 / 1.16, ev.clientX - r.left, ev.clientY - r.top);
     }, { passive: false });
     var pointers = {}, pinch = 0, last = null;
     viewport.addEventListener('pointerdown', function (ev) {
+      if (ev.target.closest && ev.target.closest('.map-marker, .map-popup')) return;
       viewport.setPointerCapture(ev.pointerId);
       pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
       last = { x: ev.clientX, y: ev.clientY };
@@ -232,13 +436,51 @@
     }
     viewport.addEventListener('pointerup', endP);
     viewport.addEventListener('pointercancel', endP);
-    requestAnimationFrame(fit);
-    container.appendChild(legend);
+    viewport.addEventListener('dblclick', fit);
 
+    /* recherche : couches + biomes */
+    var searchIndex = [];
+    NODE_LAYERS.concat(WELL_LAYERS).forEach(function (l) {
+      searchIndex.push({ label: layerLabel(l[0], l[1]), key: l[0] });
+    });
+    [['geyser'], ['cores']].forEach(function (l) {
+      searchIndex.push({ label: layerLabel(l[0]), key: l[0] });
+    });
+    COLLECT_LAYERS.forEach(function (l) {
+      searchIndex.push({ label: layerLabel(l[0]), key: l[0] });
+    });
+    (MAP.labels || []).forEach(function (l) {
+      searchIndex.push({ label: biomeName(l[0]), biome: l });
+    });
+    search.addEventListener('input', function () {
+      var q = search.value.trim().toLowerCase();
+      searchResults.innerHTML = '';
+      if (q.length < 2) return;
+      searchIndex.filter(function (e) { return e.label.toLowerCase().indexOf(q) >= 0; })
+        .slice(0, 8).forEach(function (e) {
+          var btn = h('button', 'btn btn-small btn-ghost', e.label);
+          btn.addEventListener('click', function () {
+            searchResults.innerHTML = '';
+            if (e.biome) { zoomTo(e.biome[1], e.biome[2], 1.6); return; }
+            if (layerState[e.key] && !layerState[e.key].on) {
+              layerState[e.key].on = true;
+              layerState[e.key].checkbox.checked = true;
+              refreshMarkers();
+            }
+            var first = markers.filter(function (m) { return m.key === e.key; })[0];
+            if (first) { zoomTo(first.data[0], first.data[1], 2.4); openPopup(first); }
+          });
+          searchResults.appendChild(btn);
+        });
+    });
+
+    refreshMarkers();
+    requestAnimationFrame(fit);
     /* --- Compteurs collectibles --- */
     var countersBox = h('div', 'panel');
     countersBox.appendChild(h('h2', 'sub-title', ctx.t('collectibles')));
     var grid = h('div', 'collectibles-grid');
+    var counterRefreshers = [];
     defs.forEach(function (def) {
       var card = h('div', 'collectible-card');
       card.appendChild(iconImg(def.icon, def.name, 'icon-lg'));
@@ -269,7 +511,9 @@
       card.appendChild(info);
       grid.appendChild(card);
       refresh(value, false);
+      counterRefreshers.push(function () { refresh(ctx.state.collectibles[def.key] || 0, false); });
     });
+    window.__satRefreshCounters = function () { counterRefreshers.forEach(function (f) { f(); }); };
     countersBox.appendChild(grid);
     container.appendChild(countersBox);
 

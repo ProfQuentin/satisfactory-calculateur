@@ -57,7 +57,7 @@ const SAT_ALT = [
  {
   "id": "adhered-iron-plate",
   "name": {
-   "fr": "collé en fer plaque",
+   "fr": "Plaque de fer adhérente",
    "en": "Adhered Iron Plate",
    "es": "adherido de hierro placa",
    "ar": "ملصق حديدي صفيحة",
@@ -80,7 +80,7 @@ const SAT_ALT = [
  {
   "id": "alclad-casing",
   "name": {
-   "fr": "alclad boîtier",
+   "fr": "Boîtiers en alliage Alclad",
    "en": "Alclad Casing",
    "es": "alclad carcasa",
    "ar": "مكسو غلاف",
@@ -103,7 +103,7 @@ const SAT_ALT = [
  {
   "id": "aluminum-beam",
   "name": {
-   "fr": "en aluminium poutre",
+   "fr": "Poutre en aluminium",
    "en": "Aluminum Beam",
    "es": "de aluminio viga",
    "ar": "ألمنيوم عارضة",
@@ -125,7 +125,7 @@ const SAT_ALT = [
  {
   "id": "aluminum-rod",
   "name": {
-   "fr": "en aluminium tige",
+   "fr": "Barre d'aluminium",
    "en": "Aluminum Rod",
    "es": "de aluminio varilla",
    "ar": "ألمنيوم قضيب",
@@ -147,7 +147,7 @@ const SAT_ALT = [
  {
   "id": "automated-miner",
   "name": {
-   "fr": "automatisé foreuse",
+   "fr": "Mineur automatisé",
    "en": "Automated Miner",
    "es": "automatizado minero",
    "ar": "آلي معدّن",
@@ -170,7 +170,7 @@ const SAT_ALT = [
  {
   "id": "automated-speed-wiring",
   "name": {
-   "fr": "automatisé vitesse câblage",
+   "fr": "Filactif automatisé",
    "en": "Automated Speed Wiring",
    "es": "automatizado velocidad cableado",
    "ar": "آلي سرعة أسلاك",
@@ -194,7 +194,7 @@ const SAT_ALT = [
  {
   "id": "basic-iron-ingot",
   "name": {
-   "fr": "basique en fer lingot",
+   "fr": "Lingot de fer basique",
    "en": "Basic Iron Ingot",
    "es": "básico de hierro lingote",
    "ar": "أساسي حديدي سبيكة",
@@ -217,7 +217,7 @@ const SAT_ALT = [
  {
   "id": "biocoal",
   "name": {
-   "fr": "biocharbon",
+   "fr": "Charbon de biomasse",
    "en": "Biocoal",
    "es": "biocarbón",
    "ar": "فحم حيوي",
@@ -239,7 +239,7 @@ const SAT_ALT = [
  {
   "id": "bolted-frame",
   "name": {
-   "fr": "boulonné cadre",
+   "fr": "Cadre boulonné",
    "en": "Bolted Frame",
    "es": "atornillado marco",
    "ar": "مثبت بمسامير إطار",
@@ -262,7 +262,7 @@ const SAT_ALT = [
  {
   "id": "bolted-iron-plate",
   "name": {
-   "fr": "boulonné en fer plaque",
+   "fr": "Plaque de fer boulonnée",
    "en": "Bolted Iron Plate",
    "es": "atornillado de hierro placa",
    "ar": "مثبت بمسامير حديدي صفيحة",
@@ -285,7 +285,7 @@ const SAT_ALT = [
  {
   "id": "cast-screws",
   "name": {
-   "fr": "moulé vis",
+   "fr": "Vis moulée",
    "en": "Cast Screws",
    "es": "fundido tornillos",
    "ar": "مصبوب براغي",
@@ -307,7 +307,7 @@ const SAT_ALT = [
  {
   "id": "caterium-circuit-board",
   "name": {
-   "fr": "au caterium circuit circuit",
+   "fr": "Circuit imprimé en caterium",
    "en": "Caterium Circuit Board",
    "es": "de caterio circuito placa",
    "ar": "كاتيريوم دائرة لوحة",
@@ -330,7 +330,7 @@ const SAT_ALT = [
  {
   "id": "caterium-computer",
   "name": {
-   "fr": "au caterium ordinateur",
+   "fr": "Ordinateur en caterium",
    "en": "Caterium Computer",
    "es": "de caterio ordenador",
    "ar": "كاتيريوم حاسوب",
@@ -354,7 +354,7 @@ const SAT_ALT = [
  {
   "id": "caterium-wire",
   "name": {
-   "fr": "au caterium fil",
+   "fr": "Fil de caterium",
    "en": "Caterium Wire",
    "es": "de caterio cable",
    "ar": "كاتيريوم سلك",
@@ -376,7 +376,7 @@ const SAT_ALT = [
  {
   "id": "charcoal",
   "name": {
-   "fr": "charbon de bois",
+   "fr": "Charbon de bois",
    "en": "Charcoal",
    "es": "carbón vegetal",
    "ar": "فحم نباتي",
@@ -398,7 +398,7 @@ const SAT_ALT = [
  {
   "id": "cheap-silica",
   "name": {
-   "fr": "bon marché silice",
+   "fr": "Silice bon marché",
    "en": "Cheap Silica",
    "es": "barato sílice",
    "ar": "رخيص سيليكا",
@@ -421,7 +421,7 @@ const SAT_ALT = [
  {
   "id": "classic-battery",
   "name": {
-   "fr": "classique batterie",
+   "fr": "Batterie classique",
    "en": "Classic Battery",
    "es": "clásico batería",
    "ar": "كلاسيكي بطارية",
@@ -446,7 +446,7 @@ const SAT_ALT = [
  {
   "id": "cloudy-diamonds",
   "name": {
-   "fr": "nuageux diamants",
+   "fr": "Diamants laiteux",
    "en": "Cloudy Diamonds",
    "es": "nublado diamantes",
    "ar": "غائم ألماس",
@@ -469,7 +469,7 @@ const SAT_ALT = [
  {
   "id": "coated-cable",
   "name": {
-   "fr": "recouvert câble",
+   "fr": "Câble recouvert",
    "en": "Coated Cable",
    "es": "recubierto cable",
    "ar": "مغطى كابل",
@@ -492,7 +492,7 @@ const SAT_ALT = [
  {
   "id": "coated-iron-canister",
   "name": {
-   "fr": "recouvert en fer bidon",
+   "fr": "Bidon en fer recouvert",
    "en": "Coated Iron Canister",
    "es": "recubierto de hierro bidón",
    "ar": "مغطى حديدي علبة",
@@ -515,7 +515,7 @@ const SAT_ALT = [
  {
   "id": "coated-iron-plate",
   "name": {
-   "fr": "recouvert en fer plaque",
+   "fr": "Plaque de fer recouverte",
    "en": "Coated Iron Plate",
    "es": "recubierto de hierro placa",
    "ar": "مغطى حديدي صفيحة",
@@ -538,7 +538,7 @@ const SAT_ALT = [
  {
   "id": "coke-steel-ingot",
   "name": {
-   "fr": "coke en acier lingot",
+   "fr": "Lingot de coke d'acier",
    "en": "Coke Steel Ingot",
    "es": "coque de acero lingote",
    "ar": "فحم فولاذي سبيكة",
@@ -561,7 +561,7 @@ const SAT_ALT = [
  {
   "id": "compacted-steel-ingot",
   "name": {
-   "fr": "compacté en acier lingot",
+   "fr": "Lingot d'acier compacté",
    "en": "Compacted Steel Ingot",
    "es": "compactado de acero lingote",
    "ar": "مضغوط فولاذي سبيكة",
@@ -584,7 +584,7 @@ const SAT_ALT = [
  {
   "id": "cooling-device",
   "name": {
-   "fr": "Cooling dispositif",
+   "fr": "Refroidisseur",
    "en": "Cooling Device",
    "es": "Cooling dispositivo",
    "ar": "Cooling جهاز",
@@ -608,7 +608,7 @@ const SAT_ALT = [
  {
   "id": "copper-alloy-ingot",
   "name": {
-   "fr": "en cuivre alliage lingot",
+   "fr": "Lingot d'alliage de cuivre",
    "en": "Copper Alloy Ingot",
    "es": "de cobre aleación lingote",
    "ar": "نحاسي سبيكة سبيكة",
@@ -631,7 +631,7 @@ const SAT_ALT = [
  {
   "id": "copper-rotor",
   "name": {
-   "fr": "en cuivre rotor",
+   "fr": "Rotor en cuivre",
    "en": "Copper Rotor",
    "es": "de cobre rotor",
    "ar": "نحاسي دوار",
@@ -654,7 +654,7 @@ const SAT_ALT = [
  {
   "id": "crystal-computer",
   "name": {
-   "fr": "cristal ordinateur",
+   "fr": "Ordinateur à cristaux",
    "en": "Crystal Computer",
    "es": "cristal ordenador",
    "ar": "بلوري حاسوب",
@@ -677,7 +677,7 @@ const SAT_ALT = [
  {
   "id": "dark-matter-crystallization",
   "name": {
-   "fr": "matière noire cristallisation",
+   "fr": "Matière noire cristallisée",
    "en": "Dark Matter Crystallization",
    "es": "materia oscura cristalización",
    "ar": "مادة مظلمة بلورة",
@@ -699,7 +699,7 @@ const SAT_ALT = [
  {
   "id": "dark-matter-trap",
   "name": {
-   "fr": "matière noire piège",
+   "fr": "Piège à matière noire",
    "en": "Dark Matter Trap",
    "es": "materia oscura trampa",
    "ar": "مادة مظلمة فخ",
@@ -722,7 +722,7 @@ const SAT_ALT = [
  {
   "id": "dark-ion-fuel",
   "name": {
-   "fr": "ion sombre carburant",
+   "fr": "Carburant d'ions noirs",
    "en": "Dark-Ion Fuel",
    "es": "ión oscuro combustible",
    "ar": "أيون مظلم وقود",
@@ -746,7 +746,7 @@ const SAT_ALT = [
  {
   "id": "diluted-fuel",
   "name": {
-   "fr": "dilué carburant",
+   "fr": "Carburant dilué",
    "en": "Diluted Fuel",
    "es": "diluido combustible",
    "ar": "مخفف وقود",
@@ -769,7 +769,7 @@ const SAT_ALT = [
  {
   "id": "diluted-packaged-fuel",
   "name": {
-   "fr": "dilué conditionné carburant",
+   "fr": "Carburant dilué conditionné",
    "en": "Diluted Packaged Fuel",
    "es": "diluido envasado combustible",
    "ar": "مخفف معبأ وقود",
@@ -792,7 +792,7 @@ const SAT_ALT = [
  {
   "id": "distilled-silica",
   "name": {
-   "fr": "distillé silice",
+   "fr": "Silice distillée",
    "en": "Distilled Silica",
    "es": "destilado sílice",
    "ar": "مقطر سيليكا",
@@ -817,7 +817,7 @@ const SAT_ALT = [
  {
   "id": "electric-motor",
   "name": {
-   "fr": "électrique moteur",
+   "fr": "Moteur électrique",
    "en": "Electric Motor",
    "es": "eléctrico motor",
    "ar": "كهربائي محرك",
@@ -840,7 +840,7 @@ const SAT_ALT = [
  {
   "id": "electrode-aluminum-scrap",
   "name": {
-   "fr": "électrode en aluminium rebut",
+   "fr": "Électrode en rebuts d'aluminium",
    "en": "Electrode Aluminum Scrap",
    "es": "electrodo de aluminio chatarra",
    "ar": "قطب ألمنيوم خردة",
@@ -864,7 +864,7 @@ const SAT_ALT = [
  {
   "id": "electrode-circuit-board",
   "name": {
-   "fr": "électrode circuit circuit",
+   "fr": "Circuit imprimé à électrodes",
    "en": "Electrode Circuit Board",
    "es": "electrodo circuito placa",
    "ar": "قطب دائرة لوحة",
@@ -887,7 +887,7 @@ const SAT_ALT = [
  {
   "id": "electromagnetic-connection-rod",
   "name": {
-   "fr": "électromagnétique connexion tige",
+   "fr": "Tige de connexion électromagnétique",
    "en": "Electromagnetic Connection Rod",
    "es": "electromagnético conexión varilla",
    "ar": "كهرومغناطيسي اتصال قضيب",
@@ -910,7 +910,7 @@ const SAT_ALT = [
  {
   "id": "encased-industrial-pipe",
   "name": {
-   "fr": "gainé Industrial tuyau",
+   "fr": "Tuyau industriel renforcé",
    "en": "Encased Industrial Pipe",
    "es": "encapsulado Industrial tubo",
    "ar": "مغلف Industrial أنبوب",
@@ -933,7 +933,7 @@ const SAT_ALT = [
  {
   "id": "fertile-uranium",
   "name": {
-   "fr": "fertile uranium",
+   "fr": "Uranium fertile",
    "en": "Fertile Uranium",
    "es": "fértil uranio",
    "ar": "خصب يورانيوم",
@@ -959,7 +959,7 @@ const SAT_ALT = [
  {
   "id": "fine-black-powder",
   "name": {
-   "fr": "fin noir poudre",
+   "fr": "Poudre noire fine",
    "en": "Fine Black Powder",
    "es": "fino negro polvo",
    "ar": "ناعم أسود مسحوق",
@@ -982,7 +982,7 @@ const SAT_ALT = [
  {
   "id": "fine-concrete",
   "name": {
-   "fr": "fin béton",
+   "fr": "Béton fin",
    "en": "Fine Concrete",
    "es": "fino hormigón",
    "ar": "ناعم خرسانة",
@@ -1005,7 +1005,7 @@ const SAT_ALT = [
  {
   "id": "flexible-framework",
   "name": {
-   "fr": "flexible structure",
+   "fr": "Structure flexible",
    "en": "Flexible Framework",
    "es": "flexible estructura",
    "ar": "مرن هيكل",
@@ -1029,7 +1029,7 @@ const SAT_ALT = [
  {
   "id": "fused-quartz-crystal",
   "name": {
-   "fr": "fusionné quartz cristal",
+   "fr": "Cristal de quartz fusionné",
    "en": "Fused Quartz Crystal",
    "es": "fusionado cuarzo cristal",
    "ar": "منصهر كوارتز بلوري",
@@ -1052,7 +1052,7 @@ const SAT_ALT = [
  {
   "id": "fused-quickwire",
   "name": {
-   "fr": "fusionné fil rapide",
+   "fr": "Filactif fusionné",
    "en": "Fused Quickwire",
    "es": "fusionado cable rápido",
    "ar": "منصهر سلك سريع",
@@ -1075,7 +1075,7 @@ const SAT_ALT = [
  {
   "id": "fused-wire",
   "name": {
-   "fr": "fusionné fil",
+   "fr": "Fil fusionné",
    "en": "Fused Wire",
    "es": "fusionado cable",
    "ar": "منصهر سلك",
@@ -1098,7 +1098,7 @@ const SAT_ALT = [
  {
   "id": "heat-exchanger",
   "name": {
-   "fr": "thermique échangeur",
+   "fr": "Échangeur thermique",
    "en": "Heat Exchanger",
    "es": "térmico intercambiador",
    "ar": "حراري مبادل",
@@ -1121,7 +1121,7 @@ const SAT_ALT = [
  {
   "id": "heat-fused-frame",
   "name": {
-   "fr": "thermofusionné cadre",
+   "fr": "Cadre fusionné à chaud",
    "en": "Heat-Fused Frame",
    "es": "termofusionado marco",
    "ar": "منصهر حرارياً إطار",
@@ -1146,7 +1146,7 @@ const SAT_ALT = [
  {
   "id": "heavy-encased-frame",
   "name": {
-   "fr": "lourd gainé cadre",
+   "fr": "Cadre de protection lourd",
    "en": "Heavy Encased Frame",
    "es": "pesado encapsulado marco",
    "ar": "ثقيل مغلف إطار",
@@ -1171,7 +1171,7 @@ const SAT_ALT = [
  {
   "id": "heavy-flexible-frame",
   "name": {
-   "fr": "lourd flexible cadre",
+   "fr": "Cadre flexible lourd",
    "en": "Heavy Flexible Frame",
    "es": "pesado flexible marco",
    "ar": "ثقيل مرن إطار",
@@ -1196,7 +1196,7 @@ const SAT_ALT = [
  {
   "id": "heavy-oil-residue",
   "name": {
-   "fr": "pétrole lourd Residue",
+   "fr": "Résidus de pétrole lourd",
    "en": "Heavy Oil Residue",
    "es": "petróleo pesado Residue",
    "ar": "نفط ثقيل Residue",
@@ -1219,7 +1219,7 @@ const SAT_ALT = [
  {
   "id": "infused-uranium-cell",
   "name": {
-   "fr": "infusé uranium cellule",
+   "fr": "Cellule d'uranium infusée",
    "en": "Infused Uranium Cell",
    "es": "infusionado uranio celda",
    "ar": "منقوع يورانيوم خلية",
@@ -1244,7 +1244,7 @@ const SAT_ALT = [
  {
   "id": "instant-plutonium-cell",
   "name": {
-   "fr": "instantané plutonium cellule",
+   "fr": "Cellule de plutonium instantanée",
    "en": "Instant Plutonium Cell",
    "es": "instantáneo plutonio celda",
    "ar": "فوري بلوتونيوم خلية",
@@ -1267,7 +1267,7 @@ const SAT_ALT = [
  {
   "id": "instant-scrap",
   "name": {
-   "fr": "instantané rebut",
+   "fr": "Rebut instantané",
    "en": "Instant Scrap",
    "es": "instantáneo chatarra",
    "ar": "فوري خردة",
@@ -1293,7 +1293,7 @@ const SAT_ALT = [
  {
   "id": "insulated-cable",
   "name": {
-   "fr": "isolé câble",
+   "fr": "Câble isolé",
    "en": "Insulated Cable",
    "es": "aislado cable",
    "ar": "معزول كابل",
@@ -1316,7 +1316,7 @@ const SAT_ALT = [
  {
   "id": "insulated-crystal-oscillator",
   "name": {
-   "fr": "isolé cristal oscillateur",
+   "fr": "Oscillateur à cristal isolé",
    "en": "Insulated Crystal Oscillator",
    "es": "aislado cristal oscilador",
    "ar": "معزول بلوري مذبذب",
@@ -1340,7 +1340,7 @@ const SAT_ALT = [
  {
   "id": "iron-alloy-ingot",
   "name": {
-   "fr": "en fer alliage lingot",
+   "fr": "Lingot d'alliage de fer",
    "en": "Iron Alloy Ingot",
    "es": "de hierro aleación lingote",
    "ar": "حديدي سبيكة سبيكة",
@@ -1363,7 +1363,7 @@ const SAT_ALT = [
  {
   "id": "iron-pipe",
   "name": {
-   "fr": "en fer tuyau",
+   "fr": "Tuyau en fer",
    "en": "Iron Pipe",
    "es": "de hierro tubo",
    "ar": "حديدي أنبوب",
@@ -1385,7 +1385,7 @@ const SAT_ALT = [
  {
   "id": "iron-wire",
   "name": {
-   "fr": "en fer fil",
+   "fr": "Fil de fer",
    "en": "Iron Wire",
    "es": "de hierro cable",
    "ar": "حديدي سلك",
@@ -1407,7 +1407,7 @@ const SAT_ALT = [
  {
   "id": "leached-caterium-ingot",
   "name": {
-   "fr": "lessivé au caterium lingot",
+   "fr": "Lingot de caterium lessivé",
    "en": "Leached Caterium Ingot",
    "es": "lixiviado de caterio lingote",
    "ar": "مغسول كاتيريوم سبيكة",
@@ -1430,7 +1430,7 @@ const SAT_ALT = [
  {
   "id": "leached-copper-ingot",
   "name": {
-   "fr": "lessivé en cuivre lingot",
+   "fr": "Lingot de cuivre lessivé",
    "en": "Leached Copper Ingot",
    "es": "lixiviado de cobre lingote",
    "ar": "مغسول نحاسي سبيكة",
@@ -1453,7 +1453,7 @@ const SAT_ALT = [
  {
   "id": "leached-iron-ingot",
   "name": {
-   "fr": "lessivé en fer lingot",
+   "fr": "Lingot de fer lessivé",
    "en": "Leached Iron Ingot",
    "es": "lixiviado de hierro lingote",
    "ar": "مغسول حديدي سبيكة",
@@ -1476,7 +1476,7 @@ const SAT_ALT = [
  {
   "id": "molded-beam",
   "name": {
-   "fr": "moulé poutre",
+   "fr": "Poutre moulée",
    "en": "Molded Beam",
    "es": "moldeado viga",
    "ar": "مقولب عارضة",
@@ -1499,7 +1499,7 @@ const SAT_ALT = [
  {
   "id": "molded-steel-pipe",
   "name": {
-   "fr": "moulé en acier tuyau",
+   "fr": "Tuyau en acier moulé",
    "en": "Molded Steel Pipe",
    "es": "moldeado de acero tubo",
    "ar": "مقولب فولاذي أنبوب",
@@ -1522,7 +1522,7 @@ const SAT_ALT = [
  {
   "id": "nitro-rocket-fuel",
   "name": {
-   "fr": "nitro Rocket carburant",
+   "fr": "Carburant nitro de fusée",
    "en": "Nitro Rocket Fuel",
    "es": "nitro Rocket combustible",
    "ar": "نيترو Rocket وقود",
@@ -1548,7 +1548,7 @@ const SAT_ALT = [
  {
   "id": "oc-supercomputer",
   "name": {
-   "fr": "surcadencé superordinateur",
+   "fr": "Superordinateur surcadencé",
    "en": "OC Supercomputer",
    "es": "sobrecargado superordenador",
    "ar": "مفرط التردد حاسوب فائق",
@@ -1571,7 +1571,7 @@ const SAT_ALT = [
  {
   "id": "oil-based-diamonds",
   "name": {
-   "fr": "à base de pétrole diamants",
+   "fr": "Diamants à base de pétrole",
    "en": "Oil-Based Diamonds",
    "es": "a base de petróleo diamantes",
    "ar": "قائم على النفط ألماس",
@@ -1593,7 +1593,7 @@ const SAT_ALT = [
  {
   "id": "petroleum-diamonds",
   "name": {
-   "fr": "pétrole diamants",
+   "fr": "Diamants de pétrole",
    "en": "Petroleum Diamonds",
    "es": "petróleo diamantes",
    "ar": "بترولي ألماس",
@@ -1615,7 +1615,7 @@ const SAT_ALT = [
  {
   "id": "pink-diamonds",
   "name": {
-   "fr": "rose diamants",
+   "fr": "Diamants roses",
    "en": "Pink Diamonds",
    "es": "rosa diamantes",
    "ar": "وردي ألماس",
@@ -1638,7 +1638,7 @@ const SAT_ALT = [
  {
   "id": "plastic-ai-limiter",
   "name": {
-   "fr": "en plastique IA limiteur",
+   "fr": "Contrôleur d'I.A. en plastique",
    "en": "Plastic AI Limiter",
    "es": "de plástico IA limitador",
    "ar": "بلاستيكي ذكاء اصطناعي محدد",
@@ -1661,7 +1661,7 @@ const SAT_ALT = [
  {
   "id": "plastic-smart-plating",
   "name": {
-   "fr": "en plastique intelligent plaque",
+   "fr": "Placage en plastique intelligent",
    "en": "Plastic Smart Plating",
    "es": "de plástico inteligente blindaje",
    "ar": "بلاستيكي ذكي تصفيح",
@@ -1685,7 +1685,7 @@ const SAT_ALT = [
  {
   "id": "plutonium-fuel-unit",
   "name": {
-   "fr": "plutonium carburant unité",
+   "fr": "Unité de plutonium",
    "en": "Plutonium Fuel Unit",
    "es": "plutonio combustible unidad",
    "ar": "بلوتونيوم وقود وحدة",
@@ -1708,7 +1708,7 @@ const SAT_ALT = [
  {
   "id": "polymer-resin",
   "name": {
-   "fr": "polymère résine",
+   "fr": "Résine polymère",
    "en": "Polymer Resin",
    "es": "polimérica resina",
    "ar": "بوليمر راتنج",
@@ -1731,7 +1731,7 @@ const SAT_ALT = [
  {
   "id": "pure-aluminum-ingot",
   "name": {
-   "fr": "pur en aluminium lingot",
+   "fr": "Lingot d'aluminium pur",
    "en": "Pure Aluminum Ingot",
    "es": "puro de aluminio lingote",
    "ar": "نقي ألمنيوم سبيكة",
@@ -1753,7 +1753,7 @@ const SAT_ALT = [
  {
   "id": "pure-caterium-ingot",
   "name": {
-   "fr": "pur au caterium lingot",
+   "fr": "Lingot de caterium pur",
    "en": "Pure Caterium Ingot",
    "es": "puro de caterio lingote",
    "ar": "نقي كاتيريوم سبيكة",
@@ -1776,7 +1776,7 @@ const SAT_ALT = [
  {
   "id": "pure-copper-ingot",
   "name": {
-   "fr": "pur en cuivre lingot",
+   "fr": "Lingot de cuivre pur",
    "en": "Pure Copper Ingot",
    "es": "puro de cobre lingote",
    "ar": "نقي نحاسي سبيكة",
@@ -1799,7 +1799,7 @@ const SAT_ALT = [
  {
   "id": "pure-iron-ingot",
   "name": {
-   "fr": "pur en fer lingot",
+   "fr": "Lingot de fer pur",
    "en": "Pure Iron Ingot",
    "es": "puro de hierro lingote",
    "ar": "نقي حديدي سبيكة",
@@ -1822,7 +1822,7 @@ const SAT_ALT = [
  {
   "id": "pure-quartz-crystal",
   "name": {
-   "fr": "pur quartz cristal",
+   "fr": "Cristal de quartz pur",
    "en": "Pure Quartz Crystal",
    "es": "puro cuarzo cristal",
    "ar": "نقي كوارتز بلوري",
@@ -1845,7 +1845,7 @@ const SAT_ALT = [
  {
   "id": "quartz-purification",
   "name": {
-   "fr": "quartz purification",
+   "fr": "Quartz purifié",
    "en": "Quartz Purification",
    "es": "cuarzo purificación",
    "ar": "كوارتز تنقية",
@@ -1869,7 +1869,7 @@ const SAT_ALT = [
  {
   "id": "quickwire-cable",
   "name": {
-   "fr": "fil rapide câble",
+   "fr": "Câble filactif",
    "en": "Quickwire Cable",
    "es": "cable rápido cable",
    "ar": "سلك سريع كابل",
@@ -1892,7 +1892,7 @@ const SAT_ALT = [
  {
   "id": "quickwire-stator",
   "name": {
-   "fr": "fil rapide stator",
+   "fr": "Stator en filactif",
    "en": "Quickwire Stator",
    "es": "cable rápido estátor",
    "ar": "سلك سريع عضو ثابت",
@@ -1915,7 +1915,7 @@ const SAT_ALT = [
  {
   "id": "radio-connection-unit",
   "name": {
-   "fr": "radio connexion unité",
+   "fr": "Unité de connexion radio",
    "en": "Radio Connection Unit",
    "es": "radio conexión unidad",
    "ar": "لاسلكي اتصال وحدة",
@@ -1939,7 +1939,7 @@ const SAT_ALT = [
  {
   "id": "radio-control-system",
   "name": {
-   "fr": "radio contrôle système",
+   "fr": "Système de contrôle radio",
    "en": "Radio Control System",
    "es": "radio control sistema",
    "ar": "لاسلكي تحكم نظام",
@@ -1964,7 +1964,7 @@ const SAT_ALT = [
  {
   "id": "recycled-plastic",
   "name": {
-   "fr": "recyclé en plastique",
+   "fr": "Plastique recyclé",
    "en": "Recycled Plastic",
    "es": "reciclado de plástico",
    "ar": "معاد تدويره بلاستيكي",
@@ -1987,7 +1987,7 @@ const SAT_ALT = [
  {
   "id": "recycled-rubber",
   "name": {
-   "fr": "recyclé en caoutchouc",
+   "fr": "Caoutchouc recyclé",
    "en": "Recycled Rubber",
    "es": "reciclado de goma",
    "ar": "معاد تدويره مطاطي",
@@ -2010,7 +2010,7 @@ const SAT_ALT = [
  {
   "id": "rigor-motor",
   "name": {
-   "fr": "rigueur moteur",
+   "fr": "Moteur rigide",
    "en": "Rigor Motor",
    "es": "rigor motor",
    "ar": "صرامة محرك",
@@ -2034,7 +2034,7 @@ const SAT_ALT = [
  {
   "id": "rubber-concrete",
   "name": {
-   "fr": "en caoutchouc béton",
+   "fr": "Béton de caoutchouc",
    "en": "Rubber Concrete",
    "es": "de goma hormigón",
    "ar": "مطاطي خرسانة",
@@ -2057,7 +2057,7 @@ const SAT_ALT = [
  {
   "id": "silicon-circuit-board",
   "name": {
-   "fr": "au silicium circuit circuit",
+   "fr": "Circuit imprimé en silicium",
    "en": "Silicon Circuit Board",
    "es": "de silicio circuito placa",
    "ar": "سيليكون دائرة لوحة",
@@ -2080,7 +2080,7 @@ const SAT_ALT = [
  {
   "id": "silicon-high-speed-connector",
   "name": {
-   "fr": "au silicium haute vitesse connecteur",
+   "fr": "Connecteur haute vitesse en silicium",
    "en": "Silicon High-Speed Connector",
    "es": "de silicio alta velocidad conector",
    "ar": "سيليكون عالي السرعة موصل",
@@ -2104,7 +2104,7 @@ const SAT_ALT = [
  {
   "id": "sloppy-alumina",
   "name": {
-   "fr": "approximatif alumine",
+   "fr": "Alumine bâclée",
    "en": "Sloppy Alumina",
    "es": "descuidado alúmina",
    "ar": "غير دقيق ألومينا",
@@ -2127,7 +2127,7 @@ const SAT_ALT = [
  {
   "id": "solid-steel-ingot",
   "name": {
-   "fr": "solide en acier lingot",
+   "fr": "Lingot d'acier solide",
    "en": "Solid Steel Ingot",
    "es": "sólido de acero lingote",
    "ar": "صلب فولاذي سبيكة",
@@ -2150,7 +2150,7 @@ const SAT_ALT = [
  {
   "id": "steamed-copper-sheet",
   "name": {
-   "fr": "vapeur en cuivre Sheet",
+   "fr": "Tôle de cuivre recuite",
    "en": "Steamed Copper Sheet",
    "es": "al vapor de cobre Sheet",
    "ar": "بالبخار نحاسي Sheet",
@@ -2173,7 +2173,7 @@ const SAT_ALT = [
  {
   "id": "steel-canister",
   "name": {
-   "fr": "en acier bidon",
+   "fr": "Bidon en acier",
    "en": "Steel Canister",
    "es": "de acero bidón",
    "ar": "فولاذي علبة",
@@ -2195,7 +2195,7 @@ const SAT_ALT = [
  {
   "id": "steel-cast-plate",
   "name": {
-   "fr": "en acier moulé plaque",
+   "fr": "Plaque d'acier coulé",
    "en": "Steel Cast Plate",
    "es": "de acero fundido placa",
    "ar": "فولاذي مصبوب صفيحة",
@@ -2218,7 +2218,7 @@ const SAT_ALT = [
  {
   "id": "steel-rod",
   "name": {
-   "fr": "en acier tige",
+   "fr": "Tige d'acier",
    "en": "Steel Rod",
    "es": "de acero varilla",
    "ar": "فولاذي قضيب",
@@ -2240,7 +2240,7 @@ const SAT_ALT = [
  {
   "id": "steel-rotor",
   "name": {
-   "fr": "en acier rotor",
+   "fr": "Rotor en acier",
    "en": "Steel Rotor",
    "es": "de acero rotor",
    "ar": "فولاذي دوار",
@@ -2263,7 +2263,7 @@ const SAT_ALT = [
  {
   "id": "steel-screws",
   "name": {
-   "fr": "en acier vis",
+   "fr": "Vis en acier",
    "en": "Steel Screws",
    "es": "de acero tornillos",
    "ar": "فولاذي براغي",
@@ -2285,7 +2285,7 @@ const SAT_ALT = [
  {
   "id": "steeled-frame",
   "name": {
-   "fr": "acier cadre",
+   "fr": "Cadre en acier",
    "en": "Steeled Frame",
    "es": "acero marco",
    "ar": "فولاذي إطار",
@@ -2308,7 +2308,7 @@ const SAT_ALT = [
  {
   "id": "stitched-iron-plate",
   "name": {
-   "fr": "cousu en fer plaque",
+   "fr": "Plaque de fer soudée",
    "en": "Stitched Iron Plate",
    "es": "cosido de hierro placa",
    "ar": "مخيط حديدي صفيحة",
@@ -2331,7 +2331,7 @@ const SAT_ALT = [
  {
   "id": "super-state-computer",
   "name": {
-   "fr": "super-état ordinateur",
+   "fr": "Ordinateur à superétat",
    "en": "Super-State Computer",
    "es": "superestado ordenador",
    "ar": "حالة فائقة حاسوب",
@@ -2356,7 +2356,7 @@ const SAT_ALT = [
  {
   "id": "tempered-caterium-ingot",
   "name": {
-   "fr": "trempé au caterium lingot",
+   "fr": "Lingot de caterium trempé",
    "en": "Tempered Caterium Ingot",
    "es": "templado de caterio lingote",
    "ar": "مقسى كاتيريوم سبيكة",
@@ -2379,7 +2379,7 @@ const SAT_ALT = [
  {
   "id": "tempered-copper-ingot",
   "name": {
-   "fr": "trempé en cuivre lingot",
+   "fr": "Lingot de cuivre trempé",
    "en": "Tempered Copper Ingot",
    "es": "templado de cobre lingote",
    "ar": "مقسى نحاسي سبيكة",
@@ -2402,7 +2402,7 @@ const SAT_ALT = [
  {
   "id": "turbo-blend-fuel",
   "name": {
-   "fr": "turbo mélange carburant",
+   "fr": "Turbocarburant mélangé",
    "en": "Turbo Blend Fuel",
    "es": "turbo mezcla combustible",
    "ar": "توربو مزيج وقود",
@@ -2427,7 +2427,7 @@ const SAT_ALT = [
  {
   "id": "turbo-diamonds",
   "name": {
-   "fr": "turbo diamants",
+   "fr": "Diamants turbo",
    "en": "Turbo Diamonds",
    "es": "turbo diamantes",
    "ar": "توربو ألماس",
@@ -2450,7 +2450,7 @@ const SAT_ALT = [
  {
   "id": "turbo-electric-motor",
   "name": {
-   "fr": "turbo électrique moteur",
+   "fr": "Turbomoteur électrique",
    "en": "Turbo Electric Motor",
    "es": "turbo eléctrico motor",
    "ar": "توربو كهربائي محرك",
@@ -2475,7 +2475,7 @@ const SAT_ALT = [
  {
   "id": "turbo-heavy-fuel",
   "name": {
-   "fr": "turbo lourd carburant",
+   "fr": "Turbocarburant lourd",
    "en": "Turbo Heavy Fuel",
    "es": "turbo pesado combustible",
    "ar": "توربو ثقيل وقود",
@@ -2498,7 +2498,7 @@ const SAT_ALT = [
  {
   "id": "turbo-pressure-motor",
   "name": {
-   "fr": "turbo pression moteur",
+   "fr": "Turbomoteur pressurisé",
    "en": "Turbo Pressure Motor",
    "es": "turbo presión motor",
    "ar": "توربو ضغط محرك",
@@ -2523,7 +2523,7 @@ const SAT_ALT = [
  {
   "id": "uranium-fuel-unit",
   "name": {
-   "fr": "uranium carburant unité",
+   "fr": "Unité d'uranium",
    "en": "Uranium Fuel Unit",
    "es": "uranio combustible unidad",
    "ar": "يورانيوم وقود وحدة",
@@ -2548,7 +2548,7 @@ const SAT_ALT = [
  {
   "id": "wet-concrete",
   "name": {
-   "fr": "humide béton",
+   "fr": "Béton humide",
    "en": "Wet Concrete",
    "es": "húmedo hormigón",
    "ar": "رطب خرسانة",
@@ -2571,7 +2571,7 @@ const SAT_ALT = [
  {
   "id": "iron-ore-limestone",
   "name": {
-   "fr": "en fer Ore (Limestone)",
+   "fr": "Minerai de fer (calcaire)",
    "en": "Iron Ore (Limestone)",
    "es": "de hierro Ore (Limestone)",
    "ar": "حديدي Ore (Limestone)",
@@ -2594,7 +2594,7 @@ const SAT_ALT = [
  {
   "id": "coal-iron",
   "name": {
-   "fr": "Coal (Iron)",
+   "fr": "Charbon (fer)",
    "en": "Coal (Iron)",
    "es": "Coal (Iron)",
    "ar": "Coal (Iron)",
@@ -2617,7 +2617,7 @@ const SAT_ALT = [
  {
   "id": "copper-ore-quartz",
   "name": {
-   "fr": "en cuivre Ore (Quartz)",
+   "fr": "Minerai de cuivre (quartz)",
    "en": "Copper Ore (Quartz)",
    "es": "de cobre Ore (Quartz)",
    "ar": "نحاسي Ore (Quartz)",
@@ -2640,7 +2640,7 @@ const SAT_ALT = [
  {
   "id": "bauxite-copper",
   "name": {
-   "fr": "Bauxite (Copper)",
+   "fr": "Bauxite (cuivre)",
    "en": "Bauxite (Copper)",
    "es": "Bauxite (Copper)",
    "ar": "Bauxite (Copper)",
@@ -2663,7 +2663,7 @@ const SAT_ALT = [
  {
   "id": "uranium-ore-bauxite",
   "name": {
-   "fr": "uranium Ore (Bauxite)",
+   "fr": "Minerai d'uranium (bauxite)",
    "en": "Uranium Ore (Bauxite)",
    "es": "uranio Ore (Bauxite)",
    "ar": "يورانيوم Ore (Bauxite)",

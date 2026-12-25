@@ -194,9 +194,10 @@
   }
 
   /* ================= État ================= */
-  var state = { tier: null, altUnlocked: [], achievements: { pc: {}, ps5: {} }, collectibles: {} };
+  var state = { tier: null, altUnlocked: [], achievements: { pc: {}, ps5: {} }, collectibles: {}, collected: {} };
   var plans = [{ itemId: null, rate: 60 }];
-  var options = { minerMk: 3, purity: 'normal', beltMk: 5, pipeMk: 2, recipeChoices: {} };
+  var options = { minerMk: 3, purity: 'normal', beltMk: 5, pipeMk: 2, recipeChoices: {},
+    overclockExtractors: 100, overclockMachines: 100 };
   var user = null, lastResult = null, currentView = 'calc', currentTab = 'schema', achPlatform = 'pc';
   var MAX_PLANS = 8;
 
@@ -204,6 +205,10 @@
     if (!s || typeof s !== 'object') return;
     if (s.tier === null || (s.tier >= 0 && s.tier <= 9)) state.tier = s.tier;
     if (Array.isArray(s.altUnlocked)) state.altUnlocked = s.altUnlocked.map(String);
+    if (s.collected && typeof s.collected === 'object' && !Array.isArray(s.collected)) {
+      state.collected = {};
+      Object.keys(s.collected).forEach(function (k) { if (s.collected[k]) state.collected[k] = true; });
+    }
     if (s.collectibles && typeof s.collectibles === 'object' && !Array.isArray(s.collectibles)) {
       state.collectibles = {};
       Object.keys(s.collectibles).forEach(function (k) {
@@ -293,6 +298,8 @@
       purity: options.purity,
       beltMk: options.beltMk, belt: options.beltMk,
       pipeMk: options.pipeMk, pipe: options.pipeMk,
+      overclockExtractors: options.overclockExtractors,
+      overclockMachines: options.overclockMachines,
       tier: state.tier, altUnlocked: state.altUnlocked.slice(),
       recipeChoices: Object.assign({}, options.recipeChoices),
       altChoices: Object.assign({}, options.recipeChoices),
@@ -315,11 +322,15 @@
     var minerRate = { 1: 60, 2: 120, 3: 240 }[options.minerMk] || 240;
     var purityFactor = { impure: 0.5, normal: 1, pure: 2 }[options.purity] || 1;
     var minerPower = { 1: 5, 2: 12, 3: 30 }[options.minerMk] || 30;
+    var ocExt = (options.overclockExtractors || 100) / 100;
+    var ocMach = (options.overclockMachines || 100) / 100;
+    var OC_EXP = 1.321928;
     function ensure(itemId) {
       if (!nodes[itemId]) {
         var item = ITEM_BY_ID[itemId];
         nodes[itemId] = {
           id: itemId, itemId: itemId, rate: 0, machines: 0, powerMW: 0,
+          clockPercent: 100, shardsPerMachine: 0, powerShards: 0,
           isRaw: !!(item && item.isRaw) || !DEFAULT_RECIPE_BY_ITEM[itemId],
           isFinal: !!finalIds[itemId], machineName: '', recipeName: ''
         };
@@ -333,20 +344,22 @@
       var recipe = (chosenAlt && chosenAlt.usableInCalc) ? chosenAlt : DEFAULT_RECIPE_BY_ITEM[itemId];
       if (!recipe || node.isRaw && !chosenAlt || depth > 40 || seen[itemId]) {
         if (node.isRaw) {
-          node.machines = node.rate / (minerRate * purityFactor);
-          node.powerMW = node.machines * minerPower;
+          node.machines = node.rate / (minerRate * purityFactor * ocExt);
+          node.powerMW = node.machines * minerPower * Math.pow(ocExt, OC_EXP);
+          node.clockPercent = options.overclockExtractors || 100;
           node.machineName = t('extraction');
         }
         return;
       }
       var out = recipe.outputs.filter(function (o) { return o.itemId === itemId; })[0] || recipe.outputs[0];
       var perMin = recipe.time ? out.amount * 60 / recipe.time : out.amount;
-      var machines = perMin > 0 ? rate / perMin : 0;
+      var machines = perMin > 0 ? rate / (perMin * ocMach) : 0;
       node.machines += machines;
+      node.clockPercent = options.overclockMachines || 100;
       node.machineName = machineName(recipe);
       node.recipeName = recipeName(recipe);
       var machine = recipe.machineId && MACHINES[recipe.machineId];
-      if (machine) node.powerMW += machines * machine.power;
+      if (machine) node.powerMW += machines * machine.power * Math.pow(ocMach, OC_EXP);
       var batchesPerMin = out.amount > 0 ? rate / out.amount : 0;
       seen[itemId] = true;
       recipe.inputs.forEach(function (inp) {
@@ -360,12 +373,18 @@
     }
     active.forEach(function (p) { expand(p.itemId, p.rate, 0, {}); });
     var nodeList = Object.keys(nodes).map(function (k) { return nodes[k]; });
+    nodeList.forEach(function (n) {
+      n.machinesRounded = Math.ceil(n.machines - 1e-9);
+      n.shardsPerMachine = n.clockPercent > 100 ? Math.ceil((n.clockPercent - 100) / 50 - 1e-9) : 0;
+      n.powerShards = n.machinesRounded * n.shardsPerMachine;
+    });
     var rawInputs = nodeList.filter(function (n) { return n.isRaw; })
       .map(function (n) { return { itemId: n.itemId, rate: n.rate }; });
     return {
       nodes: nodeList,
       edges: Object.keys(edges).map(function (k) { return edges[k]; }),
       totalPowerMW: nodeList.reduce(function (s, n) { return s + (n.powerMW || 0); }, 0),
+      totalPowerShards: nodeList.reduce(function (s, n) { return s + (n.powerShards || 0); }, 0),
       rawInputs: rawInputs
     };
   }
@@ -520,6 +539,14 @@
     powerCard.appendChild(h('span', 'summary-label', t('totalPower')));
     powerCard.appendChild(h('strong', 'summary-value', fmt(totalPower) + ' ' + t('mw')));
     summary.appendChild(powerCard);
+    var totalShards = lastResult.totalPowerShards != null ? lastResult.totalPowerShards
+      : g.nodes.reduce(function (s, n) { return s + (n.powerShards || 0); }, 0);
+    if (totalShards > 0) {
+      var shardCard = h('div', 'summary-card');
+      shardCard.appendChild(h('span', 'summary-label', '◆ ' + t('powerShards')));
+      shardCard.appendChild(h('strong', 'summary-value', fmt(totalShards, 0)));
+      summary.appendChild(shardCard);
+    }
     var rawList = normalizeRawInputs(lastResult, g);
     var rawCard = h('div', 'summary-card');
     rawCard.appendChild(h('span', 'summary-label', t('rawInputs')));
@@ -571,7 +598,11 @@
         tr.appendChild(h('td', null, n.machines != null && n.machines > 0
           ? fmt(n.machines) + (n.machinesRounded != null && Math.abs(n.machinesRounded - n.machines) > 0.001
               ? ' (' + fmt(n.machinesRounded, 0) + ')' : '')
-            + (n.machineName ? ' × ' + n.machineName : '') : '—'));
+            + (n.machineName ? ' × ' + n.machineName : '')
+            + (n.clockPercent != null && n.clockPercent > 100
+              ? ' · ⚡' + fmt(n.clockPercent, 0) + ' %' : '')
+            + (n.powerShards != null && n.powerShards > 0
+              ? ' · ◆ ' + fmt(n.powerShards, 0) : '') : '—'));
         tr.appendChild(h('td', null, n.recipeName || '—'));
         tr.appendChild(h('td', null, n.power != null && n.power > 0 ? fmt(n.power) + ' ' + t('mw') : '—'));
         tbody.appendChild(tr);
@@ -717,7 +748,6 @@
           head.appendChild(h('h3', null, recipeName(r)));
           card.appendChild(head);
           card.appendChild(h('p', 'formula', formulaText(r)));
-          if (!r.usableInCalc) card.appendChild(h('p', 'hint', '⚙ —'));
           var lab = h('label', 'check-label');
           var cb = document.createElement('input');
           cb.type = 'checkbox';
@@ -777,6 +807,14 @@
       t: t, fmt: fmt, localName: localName, state: state, itemName: itemName,
       onCollectible: function (key, value) {
         state.collectibles[key] = value;
+        stateChanged();
+      },
+      onMarkerCollected: function (key, id, collected) {
+        if (!state.collected) state.collected = {};
+        if (collected) state.collected[id] = true; else delete state.collected[id];
+        var totals = { somersloop: 106, mercer: 298, drives: 118, slugs: 1242 };
+        var cur = parseInt(state.collectibles[key], 10) || 0;
+        state.collectibles[key] = Math.max(0, Math.min(totals[key] || 9999, cur + (collected ? 1 : -1)));
         stateChanged();
       }
     });
@@ -1065,6 +1103,9 @@
                 options.beltMk = data.options.beltMk || options.beltMk;
                 options.pipeMk = data.options.pipeMk || options.pipeMk;
                 options.recipeChoices = data.options.recipeChoices || {};
+                /* anciens plans sans boost : retour à 100 % */
+                options.overclockExtractors = clampClock(data.options.overclockExtractors);
+                options.overclockMachines = clampClock(data.options.overclockMachines);
                 syncOptionInputs();
               }
               renderPlans(); recalc();
@@ -1142,11 +1183,29 @@
     btn.querySelector('span').textContent = user ? user.username : t('myAccount');
     btn.classList.toggle('is-connected', !!user);
   }
+  function clampClock(v) {
+    var c = parseFloat(v);
+    if (!isFinite(c)) return 100;
+    return Math.min(250, Math.max(100, c));
+  }
+  function syncOverclockUI() {
+    [['overclockExtractors', '#opt-oc-extractors', '#opt-oc-extractors-value'],
+     ['overclockMachines', '#opt-oc-machines', '#opt-oc-machines-value']].forEach(function (cfg) {
+      var input = $(cfg[1]), label = $(cfg[2]);
+      if (input) input.value = String(options[cfg[0]]);
+      if (label) label.textContent = fmt(options[cfg[0]], 0) + ' %';
+    });
+    $$('.oc-preset').forEach(function (btn) {
+      btn.classList.toggle('is-active',
+        options[btn.dataset.oc] === parseInt(btn.dataset.value, 10));
+    });
+  }
   function syncOptionInputs() {
     $('#opt-miner').value = String(options.minerMk);
     $('#opt-purity').value = options.purity;
     $('#opt-belt').value = String(options.beltMk);
     $('#opt-pipe').value = String(options.pipeMk);
+    syncOverclockUI();
   }
 
   /* ================= Ambiance WebAudio ================= */
@@ -1256,7 +1315,7 @@
   }
 
   /* ================= Navigation / i18n statique ================= */
-  var VIEWS = ['calc', 'map', 'alt', 'progress', 'achievements', 'about'];
+  var VIEWS = ['calc', 'map', 'alt', 'progress', 'achievements', 'guide', 'lore', 'about'];
   function switchView(view) {
     if (VIEWS.indexOf(view) < 0) view = 'calc';
     currentView = view;
@@ -1285,7 +1344,37 @@
     renderProgress();
     renderAchievements();
     renderAbout();
+    renderDoc('guide'); renderDoc('lore');
     if (currentView === 'map') renderMap();
+  }
+  /* Guide / histoire : sommaire + sections depuis SAT_GUIDE */
+  function renderDoc(kind) {
+    var box = $('#' + kind + '-content');
+    if (!box) return;
+    box.innerHTML = '';
+    var data = (typeof SAT_GUIDE !== 'undefined' && SAT_GUIDE[kind]) || {};
+    var sections = data[window.I18N.lang] || data.fr || [];
+    var toc = h('nav', 'panel doc-toc');
+    toc.appendChild(h('strong', 'doc-toc-title', t('sommaire')));
+    var tocList = h('ol', 'doc-toc-list');
+    sections.forEach(function (sec) {
+      var li = h('li');
+      var btn = h('button', 'doc-toc-link', sec.icon + ' ' + sec.title);
+      btn.addEventListener('click', function () {
+        var target = document.getElementById(kind + '-' + sec.id);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      li.appendChild(btn); tocList.appendChild(li);
+    });
+    toc.appendChild(tocList);
+    box.appendChild(toc);
+    sections.forEach(function (sec) {
+      var panel = h('article', 'panel doc-section' + (sec.id === 'spoiler' ? ' is-spoiler' : ''));
+      panel.id = kind + '-' + sec.id;
+      panel.appendChild(h('h2', 'sub-title', sec.icon + ' ' + sec.title));
+      (sec.body || []).forEach(function (para) { panel.appendChild(h('p', 'doc-para', para)); });
+      box.appendChild(panel);
+    });
   }
 
   /* ================= Initialisation ================= */
@@ -1300,6 +1389,7 @@
     applyStaticI18n();
     renderPlans(); recalc(); renderAlt(); renderMaterials();
     renderProgress(); renderAchievements(); renderAbout();
+    renderDoc('guide'); renderDoc('lore');
 
     var initial = (location.hash || '#calc').slice(1);
     switchView(VIEWS.indexOf(initial) >= 0 ? initial : 'calc');
@@ -1343,6 +1433,23 @@
         recalc();
       });
     });
+    /* Boost / surcadence : curseurs + boutons rapides */
+    [['#opt-oc-extractors', 'overclockExtractors'],
+     ['#opt-oc-machines', 'overclockMachines']].forEach(function (cfg) {
+      $(cfg[0]).addEventListener('input', function (ev) {
+        options[cfg[1]] = clampClock(ev.target.value);
+        syncOverclockUI();
+        recalcSoon();
+      });
+    });
+    $$('.oc-preset').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        options[btn.dataset.oc] = clampClock(btn.dataset.value);
+        syncOverclockUI();
+        recalc();
+      });
+    });
+    syncOverclockUI();
     $$('#view-calc .tab').forEach(function (tab) {
       tab.addEventListener('click', function () {
         currentTab = tab.dataset.tab;

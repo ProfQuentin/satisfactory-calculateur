@@ -280,3 +280,22 @@ Pour la base locale avec wrangler :
 `npx wrangler d1 execute satisfactory --local --file=migrations/0001_init.sql`.
 Aucun secret n'est nécessaire dans le code ni dans le dépôt : le seul
 identifiant présent, le `database_id`, n'est pas confidentiel.
+
+
+## Sources des données
+
+- Recettes, objets, créatures, histoire du jeu : wiki officiel
+  [satisfactory.wiki.gg](https://satisfactory.wiki.gg).
+- Noms français des objets, machines et recettes alternatives : noms du jeu
+  (localisation FR officielle), vérifiés via la base de recettes FR
+  [satisfactorycalculator.net/fr/recipes](https://satisfactorycalculator.net/fr/recipes)
+  et le wiki FR [satisfactory.fandom.com/fr](https://satisfactory.fandom.com/fr).
+- Fond de carte (`public/img/map.jpg`) : wiki officiel (fichier `Map.jpg`),
+  redimensionné en 2048 px.
+- Positions des marqueurs de la carte (`public/js/data-map.js`) : données du
+  niveau du jeu (version 1.2.4) via
+  [satisfactoryinteractivemap.com](https://satisfactoryinteractivemap.com) —
+  459 nœuds de ressources, 118 puits + 17 cœurs, 31 geysers,
+  106 Somersloops, 298 sphères Mercer, 118 disques durs, 1 242 limaces.
+- Satisfactory est un jeu de Coffee Stain Studios ; site fan-made,
+  sans affiliation.

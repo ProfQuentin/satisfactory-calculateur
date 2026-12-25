@@ -12,7 +12,7 @@
 const SAT_MACHINES = {
  "smelter": {
   "name": {
-   "fr": "Fonderie",
+   "fr": "Haut fourneau",
    "en": "Smelter",
    "es": "Fundidora",
    "ar": "مصهر",
@@ -23,7 +23,7 @@ const SAT_MACHINES = {
  },
  "foundry": {
   "name": {
-   "fr": "Fonderie avancée",
+   "fr": "Fonderie",
    "en": "Foundry",
    "es": "Fundición",
    "ar": "مسبك",
@@ -56,7 +56,7 @@ const SAT_MACHINES = {
  },
  "manufacturer": {
   "name": {
-   "fr": "Manufacture",
+   "fr": "Façonneuse",
    "en": "Manufacturer",
    "es": "Fabricante",
    "ar": "مصنّع",
@@ -181,7 +181,7 @@ const SAT_MACHINES = {
  },
  "water-extractor": {
   "name": {
-   "fr": "Extracteur d’eau",
+   "fr": "Pompe à eau",
    "en": "Water Extractor",
    "es": "Extractor de agua",
    "ar": "مستخرج ماء",
@@ -192,7 +192,7 @@ const SAT_MACHINES = {
  },
  "oil-extractor": {
   "name": {
-   "fr": "Extracteur de pétrole",
+   "fr": "Pompe à pétrole",
    "en": "Oil Extractor",
    "es": "Extractor de petróleo",
    "ar": "مستخرج نفط",

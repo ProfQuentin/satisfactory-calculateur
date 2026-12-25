@@ -90,4 +90,52 @@ test('limites: >8 plans et alt non utilisable rejetés', () => {
     { altChoices: { 'coal': 'biocoal' } }));
 });
 
+// --- Surcadence / boost ---
+test('boost 100 % explicite = défaut (90 MW, 0 éclat)', () => {
+  const r = calculate([{ item: 'reinforced-iron-plate', rate: 10 }],
+    { overclockExtractors: 100, overclockMachines: 100 });
+  near(r.totalPowerMW, 90, 1e-9, 'puissance totale');
+  assert.equal(r.totalPowerShards, 0);
+  assert.ok(r.nodes.every(n => n.powerShards === 0 && n.clockPercent === 100));
+});
+
+test('foreuse 250 %: débit x2,5, puissance x2,5^1,321928, 3 éclats', () => {
+  // 120 minerai/min, foreuse Mk2 (120/min, 12 MW) -> 0,4 foreuse à 250 %
+  const r = calculate([{ item: 'reinforced-iron-plate', rate: 10 }],
+    { overclockExtractors: 250 });
+  const ore = node(r, 'iron-ore');
+  near(ore.machines, 0.4, 1e-9, 'foreuses fractionnaires');
+  assert.equal(ore.machinesRounded, 1);
+  near(ore.powerMW, 0.4 * 12 * Math.pow(2.5, 1.321928), 1e-9, 'puissance foreuse');
+  near(ore.powerMW / ore.machines, 12 * Math.pow(2.5, 1.321928), 1e-9, 'puissance par foreuse');
+  assert.equal(ore.shardsPerMachine, 3);
+  assert.equal(ore.powerShards, 3);
+  assert.equal(r.totalPowerShards, 3);
+  // les machines de production restent à 100 % : 90 - 12 + puissance foreuse boostée
+  near(r.totalPowerMW, 78 + ore.powerMW, 1e-9, 'total');
+});
+
+test('machines 200 %: moitié de machines, éclats sur machines construites', () => {
+  const r = calculate([{ item: 'reinforced-iron-plate', rate: 10 }],
+    { overclockMachines: 200 });
+  const plate = node(r, 'reinforced-iron-plate');
+  near(plate.machines, 1, 1e-9, 'assembleuses 2 -> 1');
+  assert.equal(plate.shardsPerMachine, 2);
+  assert.equal(plate.powerShards, 2);
+  near(plate.powerMW, 1 * 15 * Math.pow(2, 1.321928), 1e-9, 'puissance assembleuse');
+  // intrants inchangés malgré le boost
+  near(r.rawInputs['iron-ore'], 120, 1e-9, 'minerai inchangé');
+  assert.equal(node(r, 'iron-ore').clockPercent, 100);
+  assert.ok(r.totalPowerShards > 2, 'éclats sur toutes les étapes de production');
+});
+
+test('boost 150 %: 1 éclat/machine, arrondi des machines construites', () => {
+  const r = calculate([{ item: 'iron-plate', rate: 60 }], { overclockMachines: 150 });
+  const plate = node(r, 'iron-plate'); // 20/min par constructeur -> 60/(20x1,5) = 2
+  near(plate.machines, 2, 1e-9, 'constructeurs');
+  assert.equal(plate.powerShards, 2);
+  assert.throws(() => calculate([{ item: 'iron-plate', rate: 60 }], { overclockMachines: 300 }));
+  assert.throws(() => calculate([{ item: 'iron-plate', rate: 60 }], { overclockExtractors: 0 }));
+});
+
 console.log(`\n${passed} tests OK`);

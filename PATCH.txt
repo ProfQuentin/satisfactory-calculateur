@@ -1,0 +1,29 @@
+PATCH — Boost + vraie carte + Guide + Histoire + correctifs mobile
+====================================================================
+
+Contenu :
+- Boost / surcadence dans Réglages avancés (foreuses et machines séparés,
+  100 % à 250 %, éclats de puissance ◆ comptés).
+- Vraie carte interactive : fond officiel, 459 nœuds, puits, geysers,
+  Somersloops, sphères Mercer, disques durs, limaces, filtres, recherche,
+  suivi des collectibles synchronisé avec le compte.
+- Nouvelles sections du menu : « Guide — comment ça marche » et
+  « L'histoire du jeu ».
+- Noms français officiels du jeu (objets, machines, recettes alternatives).
+- Correctifs mobile : en-tête sans chevauchement, cartes compactes,
+  français par défaut.
+
+Étapes (une seule fois) :
+1. GitHub Desktop : Fetch origin / Pull si proposé.
+2. Dézippe ce patch, copie TOUT son contenu dans le dossier de ton dépôt
+   cloné (satisfactory-calculateur), en remplaçant les fichiers existants.
+3. Supprime le fichier PATCH.txt copié dans le dépôt.
+4. ⚠️ NE REMPLACE JAMAIS wrangler.toml : il contient l'identifiant de ta
+   base de données. Ce patch ne le contient pas, c'est normal.
+5. GitHub Desktop : Summary « Boost + carte + guide + histoire »,
+   Commit, puis Push.
+6. Attends 1 à 2 minutes (Cloudflare redéploie tout seul), puis recharge
+   https://satisfactory-calculateur.pages.dev avec Cmd+R.
+7. Vérifie : Réglages avancés (curseurs de boost), onglet Carte (vraie
+   carte), menu ☰ (Guide et Histoire), et sur ton téléphone l'en-tête
+   et la langue française par défaut.

@@ -83,6 +83,8 @@
         rate: num(rn.rate != null ? rn.rate : rn.outputRate != null ? rn.outputRate : rn.amount),
         machines: num(rn.machines != null ? rn.machines : rn.machineCount != null ? rn.machineCount : rn.count),
         machinesRounded: num(rn.machinesRounded),
+        clockPercent: num(rn.clockPercent),
+        powerShards: num(rn.powerShards),
         surplus: num(rn.surplus),
         machineName: rn.machineName || (ctx.machineNameOf ? ctx.machineNameOf(rn.machine || rn.machineId) : rn.machine || rn.machineId) || '',
         /* isRaw strict : item.raw est l'objet de données d'origine, pas un drapeau. */
@@ -375,6 +377,7 @@
       var sub = [];
       if (n.rate != null) sub.push(ctx.fmt(n.rate) + ' ' + ctx.t('perMin'));
       if (n.machines != null && n.machines > 0) sub.push('× ' + ctx.fmt(n.machines));
+      if (n.clockPercent != null && n.clockPercent > 100) sub.push('⚡' + ctx.fmt(n.clockPercent, 0) + ' %');
       else if (n.isRaw) sub.push(ctx.t('rawMaterial'));
       else if (n.isFinal) sub.push(ctx.t('finalProduct'));
       var subStr = sub.join(' · ');
@@ -382,6 +385,7 @@
       subEl.setAttribute('font-size', fitSize(subStr, 12, '400'));
       var foot = [];
       if (n.power != null && n.power > 0) foot.push(ctx.fmt(n.power) + ' ' + ctx.t('mw'));
+      if (n.powerShards != null && n.powerShards > 0) foot.push('◆ ' + ctx.fmt(n.powerShards, 0));
       if (n.machineName) foot.push(n.machineName);
       if (foot.length) {
         var footStr = foot.join(' · ');

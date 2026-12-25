@@ -333,7 +333,7 @@ const SAT_ITEMS = [
  {
   "id": "packaged-nitrogen-gas",
   "name": {
-   "fr": "Azote conditionné",
+   "fr": "Azote gazeux conditionné",
    "en": "Packaged Nitrogen Gas",
    "es": "Nitrógeno envasado",
    "ar": "نيتروجين معبأ",
@@ -403,7 +403,7 @@ const SAT_ITEMS = [
  {
   "id": "steel-ingot",
   "name": {
-   "fr": "Lingot d’acier",
+   "fr": "Lingot d'acier",
    "en": "Steel Ingot",
    "es": "Lingote de acero",
    "ar": "سبيكة فولاذ",
@@ -431,7 +431,7 @@ const SAT_ITEMS = [
  {
   "id": "aluminum-ingot",
   "name": {
-   "fr": "Lingot d’aluminium",
+   "fr": "Lingot d'aluminium",
    "en": "Aluminum Ingot",
    "es": "Lingote de aluminio",
    "ar": "سبيكة ألمنيوم",
@@ -529,7 +529,7 @@ const SAT_ITEMS = [
  {
   "id": "copper-sheet",
   "name": {
-   "fr": "Feuille de cuivre",
+   "fr": "Tôle de cuivre",
    "en": "Copper Sheet",
    "es": "Lámina de cobre",
    "ar": "لوح نحاس",
@@ -613,7 +613,7 @@ const SAT_ITEMS = [
  {
   "id": "quickwire",
   "name": {
-   "fr": "Fil rapide",
+   "fr": "Filactif",
    "en": "Quickwire",
    "es": "Cable rápido",
    "ar": "سلك سريع",
@@ -655,7 +655,7 @@ const SAT_ITEMS = [
  {
   "id": "encased-industrial-beam",
   "name": {
-   "fr": "Poutre industrielle gainée",
+   "fr": "Poutre en béton armé",
    "en": "Encased Industrial Beam",
    "es": "Viga industrial encapsulada",
    "ar": "عارضة صناعية مغلفة",
@@ -697,7 +697,7 @@ const SAT_ITEMS = [
  {
   "id": "aluminum-casing",
   "name": {
-   "fr": "Boîtier en aluminium",
+   "fr": "Boîtiers en aluminium",
    "en": "Aluminum Casing",
    "es": "Carcasa de aluminio",
    "ar": "غلاف ألمنيوم",
@@ -711,7 +711,7 @@ const SAT_ITEMS = [
  {
   "id": "alclad-aluminum-sheet",
   "name": {
-   "fr": "Tôle d’aluminium alclad",
+   "fr": "Tôle d'aluminium en alliage Alclad",
    "en": "Alclad Aluminum Sheet",
    "es": "Lámina de aluminio alclad",
    "ar": "لوح ألمنيوم مكسو",
@@ -725,7 +725,7 @@ const SAT_ITEMS = [
  {
   "id": "heat-sink",
   "name": {
-   "fr": "Dissipateur thermique",
+   "fr": "Dissipateur de chaleur",
    "en": "Heat Sink",
    "es": "Disipador de calor",
    "ar": "مشتت حراري",
@@ -767,7 +767,7 @@ const SAT_ITEMS = [
  {
   "id": "empty-fluid-tank",
   "name": {
-   "fr": "Réservoir de fluide vide",
+   "fr": "Réservoir vide",
    "en": "Empty Fluid Tank",
    "es": "Tanque de fluido vacío",
    "ar": "خزان سوائل فارغ",
@@ -997,7 +997,7 @@ const SAT_ITEMS = [
  {
   "id": "alumina-solution",
   "name": {
-   "fr": "Solution d’alumine",
+   "fr": "Solution d'alumine",
    "en": "Alumina Solution",
    "es": "Solución de alúmina",
    "ar": "محلول الألومينا",
@@ -1012,7 +1012,7 @@ const SAT_ITEMS = [
  {
   "id": "aluminum-scrap",
   "name": {
-   "fr": "Rebut d’aluminium",
+   "fr": "Rebuts d'aluminium",
    "en": "Aluminum Scrap",
    "es": "Chatarra de aluminio",
    "ar": "خردة ألمنيوم",
@@ -1070,7 +1070,7 @@ const SAT_ITEMS = [
  {
   "id": "ai-limiter",
   "name": {
-   "fr": "Limiteur d’IA",
+   "fr": "Contrôleur d'I.A.",
    "en": "AI Limiter",
    "es": "Limitador de IA",
    "ar": "محدد ذكاء اصطناعي",
@@ -1140,7 +1140,7 @@ const SAT_ITEMS = [
  {
   "id": "radio-control-unit",
   "name": {
-   "fr": "Unité de radiocommande",
+   "fr": "Unité de contrôle radio",
    "en": "Radio Control Unit",
    "es": "Unidad de radiocontrol",
    "ar": "وحدة تحكم لاسلكي",
@@ -1210,7 +1210,7 @@ const SAT_ITEMS = [
  {
   "id": "electromagnetic-control-rod",
   "name": {
-   "fr": "Barre de contrôle électromagnétique",
+   "fr": "Tige de contrôle électromagnétique",
    "en": "Electromagnetic Control Rod",
    "es": "Varilla de control electromagnético",
    "ar": "قضيب تحكم كهرومغناطيسي",
@@ -1280,7 +1280,7 @@ const SAT_ITEMS = [
  {
   "id": "encased-uranium-cell",
   "name": {
-   "fr": "Cellule d’uranium gainée",
+   "fr": "Cellule d'uranium compactée",
    "en": "Encased Uranium Cell",
    "es": "Celda de uranio encapsulada",
    "ar": "خلية يورانيوم مغلفة",
@@ -1308,7 +1308,7 @@ const SAT_ITEMS = [
  {
   "id": "plutonium-pellet",
   "name": {
-   "fr": "Pastille de plutonium",
+   "fr": "Granulés de plutonium",
    "en": "Plutonium Pellet",
    "es": "Pastilla de plutonio",
    "ar": "حبيبة بلوتونيوم",
@@ -1322,7 +1322,7 @@ const SAT_ITEMS = [
  {
   "id": "encased-plutonium-cell",
   "name": {
-   "fr": "Cellule de plutonium gainée",
+   "fr": "Cellule de plutonium encastré",
    "en": "Encased Plutonium Cell",
    "es": "Celda de plutonio encapsulada",
    "ar": "خلية بلوتونيوم مغلفة",
@@ -1336,7 +1336,7 @@ const SAT_ITEMS = [
  {
   "id": "uranium-fuel-rod",
   "name": {
-   "fr": "Barre de combustible d’uranium",
+   "fr": "Barre de combustible d'Uranium",
    "en": "Uranium Fuel Rod",
    "es": "Varilla de combustible de uranio",
    "ar": "قضيب وقود يورانيوم",
@@ -1350,7 +1350,7 @@ const SAT_ITEMS = [
  {
   "id": "plutonium-fuel-rod",
   "name": {
-   "fr": "Barre de combustible de plutonium",
+   "fr": "Barre de plutonium",
    "en": "Plutonium Fuel Rod",
    "es": "Varilla de combustible de plutonio",
    "ar": "قضيب وقود بلوتونيوم",
@@ -1378,7 +1378,7 @@ const SAT_ITEMS = [
  {
   "id": "ficsonium-fuel-rod",
   "name": {
-   "fr": "Barre de combustible de ficsonium",
+   "fr": "Barre de ficsonium",
    "en": "Ficsonium Fuel Rod",
    "es": "Varilla de combustible de ficsonio",
    "ar": "قضيب وقود فيكسونيوم",
@@ -1420,7 +1420,7 @@ const SAT_ITEMS = [
  {
   "id": "reanimated-sam",
   "name": {
-   "fr": "SAM réanimé",
+   "fr": "É.M.E. réanimée",
    "en": "Reanimated SAM",
    "es": "SAM reanimado",
    "ar": "SAM مُعاد إحياؤه",
@@ -1434,7 +1434,7 @@ const SAT_ITEMS = [
  {
   "id": "sam-fluctuator",
   "name": {
-   "fr": "Fluctuateur SAM",
+   "fr": "Fluctuateur d'É.M.E.",
    "en": "SAM Fluctuator",
    "es": "Fluctuador SAM",
    "ar": "مذبذب SAM",
@@ -1490,7 +1490,7 @@ const SAT_ITEMS = [
  {
   "id": "dark-matter-residue",
   "name": {
-   "fr": "Résidu de matière noire",
+   "fr": "Résidus de matière noire",
    "en": "Dark Matter Residue",
    "es": "Residuo de materia oscura",
    "ar": "بقايا مادة مظلمة",
@@ -1505,7 +1505,7 @@ const SAT_ITEMS = [
  {
   "id": "excited-photonic-matter",
   "name": {
-   "fr": "Matière photonique excitée",
+   "fr": "Matière photonique agitée",
    "en": "Excited Photonic Matter",
    "es": "Materia fotónica excitada",
    "ar": "مادة فوتونية مثارة",
@@ -1520,7 +1520,7 @@ const SAT_ITEMS = [
  {
   "id": "ficsite-trigon",
   "name": {
-   "fr": "Trigone de ficsite",
+   "fr": "Trigon en ficsite",
    "en": "Ficsite Trigon",
    "es": "Trígono de ficsita",
    "ar": "مثلث فيكسايت",
@@ -1576,7 +1576,7 @@ const SAT_ITEMS = [
  {
   "id": "alien-power-matrix",
   "name": {
-   "fr": "Matrice d’énergie alien",
+   "fr": "Matrice de charge extraterrestre",
    "en": "Alien Power Matrix",
    "es": "Matriz de energía alienígena",
    "ar": "مصفوفة طاقة فضائية",
@@ -1590,7 +1590,7 @@ const SAT_ITEMS = [
  {
   "id": "smart-plating",
   "name": {
-   "fr": "Plaque intelligente",
+   "fr": "Placage intelligent",
    "en": "Smart Plating",
    "es": "Blindaje inteligente",
    "ar": "تصفيح ذكي",
@@ -1674,7 +1674,7 @@ const SAT_ITEMS = [
  {
   "id": "assembly-director-system",
   "name": {
-   "fr": "Système directeur d’assemblage",
+   "fr": "Système de Directeur d'Assemblage",
    "en": "Assembly Director System",
    "es": "Sistema director de ensamblaje",
    "ar": "نظام مدير التجميع",
@@ -1716,7 +1716,7 @@ const SAT_ITEMS = [
  {
   "id": "biochemical-sculptor",
   "name": {
-   "fr": "Sculpteur biochimique",
+   "fr": "Sculptrice biochimique",
    "en": "Biochemical Sculptor",
    "es": "Escultor bioquímico",
    "ar": "نحات كيميائي حيوي",
@@ -1730,7 +1730,7 @@ const SAT_ITEMS = [
  {
   "id": "ballistic-warp-drive",
   "name": {
-   "fr": "Propulseur de distorsion balistique",
+   "fr": "Moteur à distorsion balistique",
    "en": "Ballistic Warp Drive",
    "es": "Motor de curvatura balístico",
    "ar": "محرك اعوجاج باليستي",
@@ -1744,7 +1744,7 @@ const SAT_ITEMS = [
  {
   "id": "ai-expansion-server",
   "name": {
-   "fr": "Serveur d’expansion IA",
+   "fr": "Serveur d'expansion d'I.A.",
    "en": "AI Expansion Server",
    "es": "Servidor de expansión de IA",
    "ar": "خادم توسع ذكاء اصطناعي",

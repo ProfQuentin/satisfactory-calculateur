@@ -10,11 +10,18 @@
      options : { altChoices: {itemId: altId},   // recette alternative par produit,
                                                     // y compris le produit final
                  drillMk: 1|2|3 (défaut 2), purity: 'impure'|'normal'|'pure' (défaut 'normal'),
-                 beltMk: 1..6 (défaut 5), pipeMk: 1|2 (défaut 2) }
+                 beltMk: 1..6 (défaut 5), pipeMk: 1|2 (défaut 2),
+                 overclockExtractors: % (défaut 100, max 250),
+                 overclockMachines: % (défaut 100, max 250) }
    Retour : { nodes: [{item, rate, machines, machinesRounded, machine, powerMW,
-                       isRaw, isFinal, surplus}],
+                       isRaw, isFinal, surplus, clockPercent, shardsPerMachine,
+                       powerShards}],
               edges: [{from, to, rate}],       // flux d'ingrédient from -> to, /min
-              totalPowerMW, rawInputs: {itemId: rate/min}, warnings: [...] }
+              totalPowerMW, totalPowerShards, rawInputs: {itemId: rate/min},
+              warnings: [...] }
+   - Surcadence : débit par machine x (clock/100), puissance unitaire
+     x (clock/100)^1.321928, éclats = ceil((clock-100)/50) par machine
+     construite (machinesRounded) si clock > 100, sinon 0.
    - machines = nombre fractionnaire à 100 % ; powerMW du nœud = machines * puissance
      unitaire (fractionnaire, pas l'arrondi) — c'est ce qui donne les totaux historiques.
    - Sous-produits : crédités dans un stock qui compense les demandes ultérieures
@@ -40,6 +47,7 @@
   var MINED = { 'iron-ore': 1, 'copper-ore': 1, 'limestone': 1, 'coal': 1,
     'caterium-ore': 1, 'raw-quartz': 1, 'sulfur': 1, 'bauxite': 1, 'uranium': 1, 'sam': 1 };
   var EPS = 1e-9;
+  var POWER_EXPONENT = 1.321928;
 
   function itemIndex() {
     var idx = {};
@@ -64,6 +72,16 @@
     if (!purity) throw new Error('purity invalide: ' + options.purity);
     var beltCap = BELT_CAPACITY[options.beltMk || 5];
     var pipeCap = PIPE_CAPACITY[options.pipeMk || 2];
+    function parseClock(value, name) {
+      if (value == null) return 100;
+      var c = parseFloat(value);
+      if (!isFinite(c) || c < 1 || c > 250) throw new Error(name + ' invalide: ' + value + ' (1 à 250 %)');
+      return c;
+    }
+    var clockExtractors = parseClock(options.overclockExtractors, 'overclockExtractors');
+    var clockMachines = parseClock(options.overclockMachines, 'overclockMachines');
+    var factorExtractors = clockExtractors / 100;
+    var factorMachines = clockMachines / 100;
 
     function recipeFor(itemId) {
       var altId = altChoices[itemId];
@@ -91,7 +109,8 @@
       if (!nodes[itemId]) {
         nodes[itemId] = { item: itemId, rate: 0, machines: 0, machinesRounded: 0,
           machine: null, powerMW: 0, isRaw: isRaw(itemId),
-          isFinal: !!finalItems[itemId], surplus: 0, _unitPower: 0 };
+          isFinal: !!finalItems[itemId], surplus: 0, _unitPower: 0,
+          clockPercent: 100, shardsPerMachine: 0, powerShards: 0 };
       }
       return nodes[itemId];
     }
@@ -123,28 +142,37 @@
       if (node.isRaw) {
         var ext = extraction(itemId, drill, purity);
         node.machine = ext.machine;
-        node.machines += ext.ratePerMachine ? rate / ext.ratePerMachine : 0;
-        node._unitPower = ext.powerMW;
+        if (ext.machine && ext.ratePerMachine) {
+          node.clockPercent = clockExtractors;
+          node.machines += rate / (ext.ratePerMachine * factorExtractors);
+          node._unitPower = ext.powerMW * Math.pow(factorExtractors, POWER_EXPONENT);
+        } else { /* récolte manuelle : pas de machine, pas de boost */
+          node.clockPercent = 100;
+          node._unitPower = 0;
+        }
         continue;
       }
       var rec = recipeFor(itemId);
       var outPerCycle = rec.outputs[itemId];
       if (!outPerCycle) throw new Error('la recette de ' + itemId + ' ne le produit pas');
-      var machines = rate / (outPerCycle * 60 / rec.time);
+      var machines = rate / (outPerCycle * 60 / rec.time * factorMachines);
       node.machine = rec.machine;
+      node.clockPercent = clockMachines;
       node.machines += machines;
-      node._unitPower = rec.powerMW;
+      node._unitPower = rec.powerMW * Math.pow(factorMachines, POWER_EXPONENT);
       // crédit des sous-produits AVANT d'empiler les intrants (boucles eau, etc.)
+      // (machines est déjà le nombre à la cadence choisie : débit réel =
+      // machines x débit unitaire 100 % x facteur de cadence)
       Object.keys(rec.outputs).forEach(function (outId) {
         if (outId === itemId) return;
-        var produced = machines * rec.outputs[outId] * 60 / rec.time;
+        var produced = machines * factorMachines * rec.outputs[outId] * 60 / rec.time;
         stock[outId] = (stock[outId] || 0) + produced;
         nodeFor(outId); // le nœud existe même si tout part en surplus
       });
       var inputs = Object.keys(rec.inputs);
       for (var j = inputs.length - 1; j >= 0; j--) {
         var inId = inputs[j];
-        stack.push([inId, machines * rec.inputs[inId] * 60 / rec.time, itemId]);
+        stack.push([inId, machines * factorMachines * rec.inputs[inId] * 60 / rec.time, itemId]);
       }
     }
 
@@ -162,6 +190,9 @@
       if (n.rate <= EPS && n.surplus <= EPS) return null;
       n.machinesRounded = Math.ceil(n.machines - 1e-9);
       n.powerMW = n.machines * n._unitPower;
+      n.shardsPerMachine = n.machine && n.clockPercent > 100
+        ? Math.ceil((n.clockPercent - 100) / 50 - 1e-9) : 0;
+      n.powerShards = n.machinesRounded * n.shardsPerMachine;
       delete n._unitPower;
       return n;
     }).filter(Boolean);
@@ -172,9 +203,10 @@
     });
     var edgeList = Object.keys(edges).map(function (k) { return edges[k]; })
       .filter(function (e) { return e.rate > EPS; });
-    var rawInputs = {}, totalPowerMW = 0, warnings = [];
+    var rawInputs = {}, totalPowerMW = 0, totalPowerShards = 0, warnings = [];
     nodeList.forEach(function (n) {
       totalPowerMW += n.powerMW;
+      totalPowerShards += n.powerShards || 0;
       if (n.isRaw && n.rate > EPS) rawInputs[n.item] = n.rate;
     });
     edgeList.forEach(function (e) {
@@ -187,9 +219,12 @@
       }
     });
     return { nodes: nodeList, edges: edgeList, totalPowerMW: totalPowerMW,
+             totalPowerShards: totalPowerShards,
+             overclock: { extractors: clockExtractors, machines: clockMachines },
              rawInputs: rawInputs, warnings: warnings };
   }
 
-  global.SAT_ENGINE = { calculate: calculate, BELT_CAPACITY: BELT_CAPACITY, PIPE_CAPACITY: PIPE_CAPACITY };
+  global.SAT_ENGINE = { calculate: calculate, BELT_CAPACITY: BELT_CAPACITY, PIPE_CAPACITY: PIPE_CAPACITY,
+    POWER_EXPONENT: POWER_EXPONENT };
   if (typeof module !== 'undefined') module.exports = global.SAT_ENGINE;
 })(typeof window !== 'undefined' ? window : globalThis);
