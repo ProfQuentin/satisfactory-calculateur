@@ -1521,7 +1521,29 @@
     var first = ITEM_BY_ID['iron-plate'] || ITEMS.filter(function (it) { return it.selectable; })[0] || ITEMS[0];
     if (first) plans[0].itemId = first.id;
 
-    runIntro();
+    /* Retour Discord (?discord=ok|linked ou ?discord_error=...) : on lit le
+       paramètre tout de suite et on saute l'animation d'ouverture. Sinon
+       l'intro (plein écran, z-index 200) recouvre le site, la modale compte
+       ouverte automatiquement et le toast : l'utilisateur tombe sur un écran
+       vide et doit recharger. Au retour Discord, on affiche directement le
+       site, connecté, avec juste le toast de confirmation. */
+    var discordParam = null;
+    try {
+      var qs = new URLSearchParams(window.location.search);
+      if (qs.get('discord') || qs.get('discord_error')) {
+        discordParam = qs.get('discord_error') ? 'error:' + qs.get('discord_error') : qs.get('discord');
+        qs.delete('discord'); qs.delete('discord_error');
+        var clean = window.location.pathname + (qs.toString() ? '?' + qs.toString() : '');
+        window.history.replaceState(null, '', clean);
+      }
+    } catch (e) { /* ignore */ }
+    if (discordParam) {
+      var introEl = $('#intro');
+      if (introEl) introEl.remove();
+      document.body.classList.remove('intro-lock');
+    } else {
+      runIntro();
+    }
     applyStaticI18n();
     renderPlans(); recalc(); renderAlt(); renderMaterials();
     renderProgress(); renderAchievements(); renderAbout();
@@ -1637,16 +1659,6 @@
     $('#account-modal').addEventListener('click', function (ev) {
       if (ev.target === ev.currentTarget) closeAccount();
     });
-    var discordParam = null;
-    try {
-      var qs = new URLSearchParams(window.location.search);
-      if (qs.get('discord') || qs.get('discord_error')) {
-        discordParam = qs.get('discord_error') ? 'error:' + qs.get('discord_error') : qs.get('discord');
-        qs.delete('discord'); qs.delete('discord_error');
-        var clean = window.location.pathname + (qs.toString() ? '?' + qs.toString() : '');
-        window.history.replaceState(null, '', clean);
-      }
-    } catch (e) { /* ignore */ }
     api('/api/me').then(function (data) {
       if (data && data.user && data.user.username) {
         user = data.user;
@@ -1654,7 +1666,8 @@
       }
     }).catch(function () { /* invité */ }).then(function () {
       if (!discordParam) return;
-      openAccount();
+      /* Pas d'ouverture automatique de la modale : le site reste visible,
+         connecté, avec uniquement le toast de confirmation. */
       if (discordParam === 'ok') toast(t('discordOk'));
       else if (discordParam === 'linked') toast(t('discordLinked'));
       else if (discordParam === 'error:conflict') toast(t('discordErrConflict'));
