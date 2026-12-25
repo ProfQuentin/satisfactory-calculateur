@@ -512,7 +512,7 @@
       var head = h('div', 'plan-head');
       head.appendChild(h('strong', null, t('plan') + ' ' + (idx + 1)));
       if (plans.length > 1) {
-        var rm = h('button', 'icon-btn icon-btn-danger', '✕');
+        var rm = h('button', 'icon-btn icon-btn-danger'); rm.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
         rm.title = t('removePlan'); rm.setAttribute('aria-label', t('removePlan'));
         rm.addEventListener('click', function () {
           plans.splice(idx, 1); renderPlans(); recalc();

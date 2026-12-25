@@ -498,13 +498,16 @@
     });
     btns.appendChild(resetBtn);
     var exportBtn = document.createElement('button');
-    exportBtn.className = 'btn btn-small'; exportBtn.textContent = '🖼 ' + ctx.t('exportImage');
+    exportBtn.className = 'btn btn-small';
+    exportBtn.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4.5 17.5 10 12l3.5 3.5L17 12l2.5 2.5"/></svg>';
+    var exportLabel = document.createElement('span'); exportLabel.textContent = ctx.t('exportImage'); exportBtn.appendChild(exportLabel);
     exportBtn.addEventListener('click', function () { exportPng(exportBtn); });
     btns.appendChild(exportBtn);
     if (ctx && typeof ctx.onShare === 'function') {
       var shareBtn = document.createElement('button');
       shareBtn.className = 'btn btn-small btn-ghost';
-      shareBtn.textContent = '🔗 ' + ctx.t('sharePlan');
+      shareBtn.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.24 4.24 0 1 0-6-6l-1.5 1.5"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.24 4.24 0 1 0 6 6l1.5-1.5"/></svg>';
+      var shareLabel = document.createElement('span'); shareLabel.textContent = ctx.t('sharePlan'); shareBtn.appendChild(shareLabel);
       shareBtn.addEventListener('click', function () { ctx.onShare(); });
       btns.appendChild(shareBtn);
     }

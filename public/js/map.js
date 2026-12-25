@@ -350,7 +350,7 @@
     function openPopup(m) {
       var d = m.data;
       popup.innerHTML = '';
-      var close = h('button', 'map-popup-close', '✕');
+      var close = h('button', 'map-popup-close'); close.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
       close.addEventListener('click', function () { popup.hidden = true; });
       popup.appendChild(close);
       var title = m.key === 'cores' ? layerLabel('cores') + ' — ' + ctx.itemName(

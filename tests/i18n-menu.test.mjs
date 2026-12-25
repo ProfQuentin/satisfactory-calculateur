@@ -52,4 +52,16 @@ for (const key of ['calculator', 'mapBestiary', 'altRecipes', 'myProgress', 'ach
 const versions = new Set([...html.matchAll(/\?v=([^"]+)/g)].map((m) => m[1]));
 assert.strictEqual(versions.size, 1, 'une seule version ?v= : ' + [...versions].join(','));
 
-console.log(`i18n-menu: OK (3 sections + ${labelKeys.length} libellés × 5 langues, majuscules, ordre, ?v=${[...versions][0]})`);
+// Icônes SVG dessinées : aucun émoji dans le menu, une icône par entrée
+const drawer = html.slice(html.indexOf('id="drawer"'), html.indexOf('</nav>'));
+assert.strictEqual((drawer.match(/class="drawer-ico"[^>]*><svg class="ico-svg"/g) || []).length, 9,
+  '9 icônes SVG dans les pastilles du menu');
+for (const emoji of ['⚙', '🧪', '🗺', '📈', '🏆', '📖', '📜', '⭐', 'ℹ', '☰', '✕', '♪']) {
+  assert.ok(!drawer.includes(emoji), `émoji ${emoji} encore présent dans le menu`);
+}
+assert.ok(html.includes('id="btn-menu"') && /id="btn-menu"[^>]*><svg class="ico-svg"/.test(html),
+  'bouton menu en SVG');
+const diagram = readFileSync(root + 'public/js/diagram.js', 'utf8');
+assert.ok(!diagram.includes('🖼') && !diagram.includes('🔗'), 'exporter/partager sans émoji');
+
+console.log(`i18n-menu: OK (3 sections + ${labelKeys.length} libellés × 5 langues, majuscules, ordre, icônes SVG, ?v=${[...versions][0]})`);

@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/app.css?v=20261225c">
+<link rel="stylesheet" href="css/app.css?v=20261225d">
 </head>
 <body>
 
@@ -36,7 +36,7 @@
 
 <!-- ===== Barre supérieure ===== -->
 <header id="topbar">
-  <button id="btn-menu" class="icon-btn" aria-label="Menu" aria-expanded="false" aria-controls="drawer">☰</button>
+  <button id="btn-menu" class="icon-btn" aria-label="Menu" aria-expanded="false" aria-controls="drawer"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a id="logo" href="#calc" aria-label="Satisfactory">
     <img class="logo-img" src="img/logo-sc.png" alt="" width="44" height="44">
     <span class="logo-text">
@@ -47,9 +47,9 @@
   </a>
   <div class="topbar-actions">
     <span class="ambiance-wrap">
-      <button id="btn-ambiance" class="pill-btn" aria-pressed="false"><span aria-hidden="true">♪</span> <span data-i18n="ambiance">Ambiance</span></button>
+      <button id="btn-ambiance" class="pill-btn" aria-pressed="false"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg><span data-i18n="ambiance">Ambiance</span></button>
       <input id="ambiance-volume" type="range" min="0" max="100" value="50" aria-label="Volume" title="Volume">
-      <a class="ambiance-link" href="https://youtu.be/wkG1ocy3vOs" target="_blank" rel="noopener noreferrer" title="YouTube" aria-label="YouTube">↗</a>
+      <a class="ambiance-link" href="https://youtu.be/wkG1ocy3vOs" target="_blank" rel="noopener noreferrer" title="YouTube" aria-label="YouTube"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17L17 7M9 7h8v8"/></svg></a>
     </span>
     <button id="btn-account" class="pill-btn pill-btn-accent"><span data-i18n="myAccount">Mon compte</span></button>
   </div>
@@ -60,20 +60,20 @@
 <nav id="drawer" aria-label="Menu" aria-hidden="true">
   <div class="drawer-head">
     <span class="drawer-title">SATISFACTORY</span>
-    <button id="btn-drawer-close" class="icon-btn" aria-label="Fermer">✕</button>
+    <button id="btn-drawer-close" class="icon-btn" aria-label="Fermer"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="drawer-nav">
     <p class="drawer-section" data-i18n="menuFactory">L’usine</p>
-    <button class="drawer-link" data-view="calc"><span class="drawer-ico" aria-hidden="true">⚙</span><span data-i18n="calculator">Calculateur</span></button>
-    <button class="drawer-link" data-view="alt"><span class="drawer-ico" aria-hidden="true">🧪</span><span data-i18n="altRecipes">Recettes alternatives</span></button>
-    <button class="drawer-link" data-view="map"><span class="drawer-ico" aria-hidden="true">🗺</span><span data-i18n="mapBestiary">Carte &amp; bestiaire</span></button>
+    <button class="drawer-link" data-view="calc"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7"/><path class="ico-dots" d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01"/></svg></span><span data-i18n="calculator">Calculateur</span></button>
+    <button class="drawer-link" data-view="alt"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.5 3h5"/><path d="M10.5 3v5.1L5.9 16.9A2.2 2.2 0 0 0 7.8 20h8.4a2.2 2.2 0 0 0 1.9-3.1L13.5 8.1V3"/><path d="M8.2 14h7.6"/><circle class="ico-fill" cx="10.4" cy="16.9" r="1"/><circle class="ico-fill" cx="13.9" cy="15.9" r=".7"/></svg></span><span data-i18n="altRecipes">Recettes alternatives</span></button>
+    <button class="drawer-link" data-view="map"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4 3.5 6v13L9 17l6 2 5.5-2V4L15 6 9 4z"/><path d="M9 4v13M15 6v13"/><circle class="ico-fill" cx="12" cy="10.5" r="1.6"/></svg></span><span data-i18n="mapBestiary">Carte &amp; bestiaire</span></button>
     <p class="drawer-section" data-i18n="menuAdventure">Mon aventure</p>
-    <button class="drawer-link" data-view="progress"><span class="drawer-ico" aria-hidden="true">📈</span><span data-i18n="myProgress">Ma progression</span></button>
-    <button class="drawer-link" data-view="achievements"><span class="drawer-ico" aria-hidden="true">🏆</span><span data-i18n="achievements">Succès &amp; trophées</span></button>
+    <button class="drawer-link" data-view="progress"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v15a1 1 0 0 0 1 1h15"/><path d="M7.5 15.5 11 11l3 2.5L18.5 8"/><path d="M14.8 7.8h3.9v3.9"/></svg></span><span data-i18n="myProgress">Ma progression</span></button>
+    <button class="drawer-link" data-view="achievements"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 5.5H5a2.5 2.5 0 0 0 2.6 4.4M16.5 5.5H19a2.5 2.5 0 0 1-2.6 4.4"/><path d="M12 13v3.5M8.5 20.5h7M10 16.5h4l.7 4H9.3z"/></svg></span><span data-i18n="achievements">Succès &amp; trophées</span></button>
     <p class="drawer-section" data-i18n="menuDiscover">Découvrir</p>
-    <button class="drawer-link" data-view="guide"><span class="drawer-ico" aria-hidden="true">📖</span><span data-i18n="guide">Guide</span></button>
-    <button class="drawer-link" data-view="lore"><span class="drawer-ico" aria-hidden="true">📜</span><span data-i18n="lore">L’histoire du jeu</span></button>
-    <button class="drawer-link" data-view="reviews"><span class="drawer-ico" aria-hidden="true">⭐</span><span data-i18n="reviews">Avis des joueurs</span></button>
+    <button class="drawer-link" data-view="guide"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6.2C10 4.7 7.2 4.2 4 4.2v13.6c3.2 0 6 .5 8 2 2-1.5 4.8-2 8-2V4.2c-3.2 0-6 .5-8 2z"/><path d="M12 6.2v13.6"/></svg></span><span data-i18n="guide">Guide</span></button>
+    <button class="drawer-link" data-view="lore"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="5.8"/><ellipse cx="12" cy="12" rx="10" ry="3.4" transform="rotate(-18 12 12)"/><circle class="ico-fill" cx="10" cy="10" r=".9"/></svg></span><span data-i18n="lore">L’histoire du jeu</span></button>
+    <button class="drawer-link" data-view="reviews"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="ico-fill" d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg></span><span data-i18n="reviews">Avis des joueurs</span></button>
   </div>
   <div class="drawer-lang">
     <label for="lang-select" data-i18n="language">Langue</label>
@@ -86,7 +86,7 @@
     </select>
   </div>
   <div class="drawer-foot">
-    <button class="drawer-link" data-view="about"><span class="drawer-ico" aria-hidden="true">ℹ</span><span data-i18n="about">À propos</span></button>
+    <button class="drawer-link" data-view="about"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle class="ico-fill" cx="12" cy="7.8" r="1.15"/></svg></span><span data-i18n="about">À propos</span></button>
   </div>
 </nav>
 
@@ -96,13 +96,13 @@
   <section id="view-calc" class="view">
     <h1 class="view-title" data-i18n="calculator">Calculateur</h1>
     <div id="plans"></div>
-    <button id="btn-add-plan" class="btn btn-ghost"><span aria-hidden="true">＋</span> <span data-i18n="addPlan">Ajouter un plan</span></button>
+    <button id="btn-add-plan" class="btn btn-ghost"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="addPlan">Ajouter un plan</span></button>
 
     <!-- Plan reçu par lien partagé : bandeau + enregistrement optionnel -->
     <div id="shared-banner" class="shared-banner" hidden>
       <span data-i18n="sharedPlanBanner">Vous regardez un plan partagé. Vos réglages et votre compte ne sont pas modifiés.</span>
       <button id="btn-save-shared" class="btn btn-small" data-i18n="saveToMyPlans">Enregistrer dans Mes plans</button>
-      <button id="btn-dismiss-shared" class="icon-btn" aria-label="Fermer">✕</button>
+      <button id="btn-dismiss-shared" class="icon-btn" aria-label="Fermer"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <!-- Repli copie du lien de partage (presse-papiers indisponible) -->
     <div id="share-box" class="share-box" hidden>
@@ -265,7 +265,7 @@
   <div class="modal-card">
     <div class="modal-head">
       <h2 id="account-title" data-i18n="myAccount">Mon compte</h2>
-      <button id="btn-account-close" class="icon-btn" aria-label="Fermer">✕</button>
+      <button id="btn-account-close" class="icon-btn" aria-label="Fermer"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div id="account-body"></div>
   </div>
@@ -298,19 +298,19 @@
 </footer>
 
 <!-- Données + moteur (fournis par les autres agents), puis i18n, vues, application -->
-<script src="js/data-items.js?v=20261225c"></script>
-<script src="js/data-recipes.js?v=20261225c"></script>
-<script src="js/data-alt.js?v=20261225c"></script>
-<script src="js/data-world.js?v=20261225c"></script>
-<script src="js/data-map.js?v=20261225c"></script>
-<script src="js/data-guide.js?v=20261225c"></script>
-<script src="js/engine.js?v=20261225c"></script>
-<script src="js/settings.js?v=20261225c"></script>
-<script src="js/share.js?v=20261225c"></script>
-<script src="js/news-popup.js?v=20261225c"></script>
-<script src="js/i18n.js?v=20261225c"></script>
-<script src="js/diagram.js?v=20261225c"></script>
-<script src="js/map.js?v=20261225c"></script>
-<script src="js/app.js?v=20261225c"></script>
+<script src="js/data-items.js?v=20261225d"></script>
+<script src="js/data-recipes.js?v=20261225d"></script>
+<script src="js/data-alt.js?v=20261225d"></script>
+<script src="js/data-world.js?v=20261225d"></script>
+<script src="js/data-map.js?v=20261225d"></script>
+<script src="js/data-guide.js?v=20261225d"></script>
+<script src="js/engine.js?v=20261225d"></script>
+<script src="js/settings.js?v=20261225d"></script>
+<script src="js/share.js?v=20261225d"></script>
+<script src="js/news-popup.js?v=20261225d"></script>
+<script src="js/i18n.js?v=20261225d"></script>
+<script src="js/diagram.js?v=20261225d"></script>
+<script src="js/map.js?v=20261225d"></script>
+<script src="js/app.js?v=20261225d"></script>
 </body>
 </html>
