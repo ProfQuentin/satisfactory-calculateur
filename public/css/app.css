@@ -720,9 +720,13 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 }
 
 /* ===== Débit visé sur un bloc (popover) ===== */
-.node-target { display: flex; gap: .5rem; align-items: end; margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--border); }
-.node-target-label { display: flex; flex-direction: column; gap: .3rem; font-size: .88rem; color: var(--muted); font-weight: 600; flex: 1; }
-.node-target-label input { width: 100%; }
+/* Libellé sur une ligne au-dessus, champ large, bouton pleine largeur
+   en dessous : en ligne, le gros bouton écrasait le libellé un mot par
+   ligne et réduisait le champ à une miette (capture Quentin). */
+.node-target { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--border); }
+.node-target-label { display: flex; flex-direction: column; gap: .35rem; font-size: .88rem; color: var(--muted); font-weight: 600; }
+.node-target-label input { width: 100%; min-height: 2.6rem; font-size: 1.05rem; font-weight: 700; }
+.node-target .btn { width: 100%; white-space: normal; }
 
 /* ===== Assistant du site ===== */
 .assistant-fab { position: fixed; inset-inline-end: 16px; bottom: 16px; z-index: 120; display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1rem; border-radius: 999px; border: 1px solid var(--accent-dark); background: linear-gradient(160deg, #ffb26b, var(--accent)); color: #231303; font-weight: 800; cursor: pointer; box-shadow: 0 10px 28px rgba(0,0,0,.45); }

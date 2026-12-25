@@ -126,7 +126,7 @@
   }
   function fmt(n, lang) {
     var v = Math.round(n * 1000) / 1000;
-    var s = String(v);
+    var s = String(parseFloat(v.toFixed(3))); /* jamais de flottant brut */
     if (lang === 'fr' || lang === 'es' || lang === 'sq') s = s.replace('.', ',');
     return s;
   }

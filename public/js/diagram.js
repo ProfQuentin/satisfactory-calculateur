@@ -229,7 +229,7 @@
   }
   function exportFilename(plans) {
     var parts = (plans || []).filter(function (p) { return p && p.name; }).map(function (p) {
-      var rate = p.rate != null ? '-' + String(Math.round(p.rate * 100) / 100).replace('.', '-') + '-min' : '';
+      var rate = p.rate != null ? '-' + String(parseFloat((Math.round(p.rate * 10000) / 10000).toFixed(4))).replace('.', '-') + '-min' : '';
       return slugify(p.name) + rate;
     });
     var base = 'satisfactory-' + (parts.length ? parts.join('-et-') : 'schema');

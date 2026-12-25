@@ -6,6 +6,11 @@
 (function () {
   'use strict';
   var t = window.I18N.t, fmt = window.I18N.fmt, localName = window.I18N.localName;
+  /* Arrondi propre (239,9999999 -> 240) ; repli si i18n ancien en cache. */
+  var cleanNum = window.I18N.cleanNum || function (n, d) {
+    var f = Math.pow(10, d == null ? 4 : d);
+    return Math.round((parseFloat(n) || 0) * f) / f;
+  };
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
   function esc(s) {
@@ -588,7 +593,7 @@
           : inverseFallback(first.itemId);
       }
       if (!inverseInfo.ok) return null; /* message clair dans le panneau */
-      first.rate = inverseInfo.rate; /* cohérent si retour en mode normal */
+      first.rate = cleanNum(inverseInfo.rate); /* cohérent et propre (240, pas 239,9999999) si retour en mode normal */
       return inverseInfo.result;
     }
     var active = plans.filter(function (p) { return p.itemId && p.rate > 0; });
@@ -804,7 +809,7 @@
       if (calcMode === 'inverse') rateWrap.hidden = true;
       rateWrap.appendChild(h('span', null, t('ratePerMin')));
       var rate = document.createElement('input');
-      rate.type = 'number'; rate.min = '0'; rate.step = 'any'; rate.value = String(plan.rate);
+      rate.type = 'number'; rate.min = '0'; rate.step = 'any'; rate.value = String(cleanNum(plan.rate));
       rate.addEventListener('input', function () {
         plan.rate = parseFloat(rate.value) || 0;
         recalcSoon();
@@ -893,7 +898,7 @@
           rateLab.appendChild(h('span', null, t('harvestedRate')));
           var rateIn = document.createElement('input');
           rateIn.type = 'number'; rateIn.min = '0'; rateIn.step = 'any';
-          rateIn.value = String(dep.rate != null ? dep.rate : 60);
+          rateIn.value = String(cleanNum(dep.rate != null ? dep.rate : 60));
           rateIn.addEventListener('input', function () {
             dep.rate = parseFloat(rateIn.value) || 0;
             recalcSoon();
@@ -1037,10 +1042,12 @@
     var head = h('div', 'node-boost-head');
     var titleWrap = h('div');
     titleWrap.appendChild(h('strong', null, t('nodeBoostTitle') + ' — ' + node.name));
+    /* Sous-titre : machine + débit du bloc. Le nombre de machines à
+       construire n'apparaît qu'une fois, dans la ligne sous les
+       préréglages (avant : même info répétée, exact illisible). */
     titleWrap.appendChild(h('p', 'node-boost-sub',
-      (node.machineName ? node.machineName + ' · ' : '') +
-      t('machinesCount', { n: fmt(node.machinesRounded != null ? node.machinesRounded : Math.ceil(node.machines || 0), 0) }) +
-      ' (' + fmt(node.machines || 0) + ')'));
+      (node.machineName || '') +
+      (node.rate > 0 ? (node.machineName ? ' · ' : '') + fmt(node.rate) + ' ' + t('perMin') : '')));
     head.appendChild(titleWrap);
     var closeBtn = h('button', 'icon-btn');
     closeBtn.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -1075,7 +1082,8 @@
     var targetLab = h('label', 'node-target-label', t('targetRate'));
     var targetIn = document.createElement('input');
     targetIn.type = 'number'; targetIn.min = '0'; targetIn.step = 'any';
-    targetIn.value = node.rate > 0 ? String(Math.round(node.rate * 100) / 100) : '';
+    targetIn.value = node.rate > 0 ? String(cleanNum(node.rate)) : '';
+    targetIn.setAttribute('aria-label', t('targetRate'));
     targetLab.appendChild(targetIn);
     targetWrap.appendChild(targetLab);
     var targetBtn = h('button', 'btn btn-small', t('applyTargetRate'));
@@ -1115,8 +1123,15 @@
       var machines = baseMachines / (v / 100);
       var rounded = Math.ceil(machines - 1e-9);
       var shards = v > 100 ? rounded * Math.ceil((v - 100) / 50 - 1e-9) : 0;
-      shardsEl.textContent = t('machinesCount', { n: fmt(rounded, 0) }) +
-        ' (' + fmt(machines) + ') · ' + t('nodeBoostShards', { n: fmt(shards, 0) });
+      /* « 1 machine à construire (utilisation : 3 %) » plutôt que
+         « 1 machine(s) (0,03) » : l'exact minuscule ne parle à personne.
+         Utilisation pleine (ou quasi) : on ne montre que le nombre. */
+      var usage = rounded > 0 ? machines / rounded * 100 : 100;
+      var machinesLine = usage >= 99.5
+        ? t('machinesBuildOnly', { n: fmt(rounded, 0) })
+        : t('machinesBuildUsage', { n: fmt(rounded, 0), p: fmt(usage, usage < 10 ? 1 : 0) });
+      shardsEl.textContent = machinesLine +
+        ' · ' + t('nodeBoostShards', { n: fmt(shards, 0) });
       $$('.oc-preset', pop).forEach(function (b) {
         b.classList.toggle('is-active', parseInt(b.textContent, 10) === v);
       });
