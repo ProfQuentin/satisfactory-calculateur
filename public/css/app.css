@@ -150,6 +150,9 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 }
 .topbar-actions { margin-inline-start: auto; display: flex; align-items: center; gap: .55rem; flex: none; }
 .ambiance-wrap { display: inline-flex; align-items: center; gap: .25rem; }
+#ambiance-volume { display: none; width: 72px; accent-color: var(--accent); cursor: pointer; }
+.ambiance-wrap.is-on #ambiance-volume { display: inline-block; }
+@media (max-width: 640px) { #ambiance-volume { width: 52px; } }
 .ambiance-link { text-decoration: none; font-weight: 700; padding: .2rem; }
 .pill-btn {
   background: var(--panel); border: 1px solid var(--border); color: var(--text);

@@ -186,11 +186,16 @@
   }
   function formulaText(r) {
     if (!r) return '';
-    var ins = r.inputs.map(function (i) { return fmt(i.amount) + '× ' + itemName(i.itemId); }).join(' + ');
-    var outs = r.outputs.map(function (o) { return fmt(o.amount) + '× ' + itemName(o.itemId); }).join(' + ');
+    /* Débits par minute pour 1 machine à 100 %, comme dans le jeu
+       (quantité × 60 / temps de fabrication), plutôt que le temps en secondes. */
+    function part(io) {
+      if (r.time > 0) return fmt(io.amount * 60 / r.time, 3) + ' ' + itemName(io.itemId) + t('perMin');
+      return fmt(io.amount) + '× ' + itemName(io.itemId);
+    }
+    var ins = r.inputs.map(part).join(' + ');
+    var outs = r.outputs.map(part).join(' + ');
     var mid = machineName(r);
-    var time = r.time ? ' · ' + fmt(r.time) + ' ' + t('seconds') : '';
-    return (ins || '—') + '  →  ' + (outs || '—') + (mid ? '  (' + mid + time + ')' : time ? '  (' + time.trim() + ')' : '');
+    return (ins || '—') + '  →  ' + (outs || '—') + (mid ? '  ·  ' + mid : '');
   }
 
   /* ================= État ================= */
@@ -1208,59 +1213,167 @@
     syncOverclockUI();
   }
 
-  /* ================= Ambiance WebAudio ================= */
+  /* ================= Ambiance WebAudio =================
+     Boucle chaleureuse générée localement : progression majeure lumineuse
+     Do – Sol – La mineur – Fa, nappes douces, arpège léger, basse ronde et
+     pulsation industrielle très discrète. Aucun fichier externe. */
   var audio = null;
-  function toggleAmbiance() {
+  var ambianceVolume = 0.5;
+  function ambianceLevel() { return 0.04 + ambianceVolume * 0.36; }
+  function buildAmbiance() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    var ctx = new AC();
+    var master = ctx.createGain(); master.gain.value = 0;
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 4;
+    comp.attack.value = 0.01; comp.release.value = 0.25;
+    master.connect(comp); comp.connect(ctx.destination);
+    /* Écho doux (délai + retour filtré) pour l'espace, sans réverb externe */
+    var delay = ctx.createDelay(1); delay.delayTime.value = 0.34;
+    var delayGain = ctx.createGain(); delayGain.gain.value = 0.22;
+    var delayFilter = ctx.createBiquadFilter();
+    delayFilter.type = 'lowpass'; delayFilter.frequency.value = 1600;
+    delay.connect(delayFilter); delayFilter.connect(delayGain);
+    delayGain.connect(delay); delayGain.connect(master);
+    var bus = ctx.createGain(); bus.gain.value = 1;
+    bus.connect(master); bus.connect(delay);
+
+    /* Accords : [basse, notes de nappe, notes d'arpège] en Hz */
+    var chords = [
+      { bass: 130.81, pad: [261.63, 329.63, 392.00, 493.88], arp: [523.25, 659.25, 783.99, 659.25] },
+      { bass: 98.00,  pad: [246.94, 293.66, 392.00, 440.00], arp: [587.33, 783.99, 880.00, 783.99] },
+      { bass: 110.00, pad: [261.63, 329.63, 440.00, 523.25], arp: [659.25, 880.00, 783.99, 659.25] },
+      { bass: 87.31,  pad: [220.00, 261.63, 349.23, 440.00], arp: [523.25, 698.46, 880.00, 698.46] }
+    ];
+    var BAR = 4.0;          /* un accord toutes les 4 secondes */
+    var STEP = BAR / 8;     /* arpège en croches douces */
+    var state = { ctx: ctx, master: master, playing: false, timer: null,
+                  nextTime: 0, step: 0 };
+
+    function pad(freq, at, dur) {
+      [-4, 4].forEach(function (cents) {
+        var o = ctx.createOscillator(); o.type = 'triangle';
+        o.frequency.value = freq; o.detune.value = cents;
+        var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500;
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(0.05, at + 1.4);
+        g.gain.setValueAtTime(0.05, at + dur - 1.4);
+        g.gain.linearRampToValueAtTime(0, at + dur);
+        o.connect(f); f.connect(g); g.connect(bus);
+        o.start(at); o.stop(at + dur + 0.1);
+      });
+    }
+    function bassNote(freq, at) {
+      [0, BAR / 2].forEach(function (off) {
+        var o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0, at + off);
+        g.gain.linearRampToValueAtTime(0.16, at + off + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, at + off + 1.8);
+        o.connect(g); g.connect(master);
+        o.start(at + off); o.stop(at + off + 1.9);
+      });
+    }
+    function pluck(freq, at) {
+      var o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+      var o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = freq * 2;
+      var g = ctx.createGain(); var g2 = ctx.createGain(); g2.gain.value = 0.18;
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(0.11, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0008, at + 1.1);
+      o.connect(g); o2.connect(g2); g2.connect(g); g.connect(bus);
+      o.start(at); o.stop(at + 1.2); o2.start(at); o2.stop(at + 1.2);
+    }
+    function pulse(at, strong) {
+      /* Petit souffle de machine : bruit filtré très bas, jamais agressif */
+      var len = Math.floor(ctx.sampleRate * 0.09);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var data = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      var src = ctx.createBufferSource(); src.buffer = buf;
+      var f = ctx.createBiquadFilter(); f.type = 'bandpass';
+      f.frequency.value = strong ? 320 : 520; f.Q.value = 0.8;
+      var g = ctx.createGain(); g.gain.value = strong ? 0.035 : 0.018;
+      src.connect(f); f.connect(g); g.connect(master);
+      src.start(at);
+    }
+    function schedule() {
+      while (state.nextTime < ctx.currentTime + 0.6) {
+        var at = state.nextTime;
+        var bar = Math.floor(state.step / 8);
+        var inBar = state.step % 8;
+        var chord = chords[bar % chords.length];
+        if (inBar === 0) {
+          chord.pad.forEach(function (f) { pad(f, at, BAR + 0.4); });
+          bassNote(chord.bass, at);
+        }
+        if (inBar % 2 === 0) pluck(chord.arp[(inBar / 2) % chord.arp.length], at);
+        if (inBar % 2 === 0) pulse(at, inBar === 0 || inBar === 4);
+        state.step++;
+        state.nextTime += STEP;
+      }
+    }
+    state.start = function () {
+      state.step = 0;
+      state.nextTime = ctx.currentTime + 0.08;
+      schedule();
+      state.timer = setInterval(schedule, 180);
+    };
+    state.stopTimer = function () {
+      if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    };
+    return state;
+  }
+  function setAmbianceUI(on) {
     var btn = $('#btn-ambiance');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.classList.toggle('is-on', on);
+    var wrap = btn.closest ? btn.closest('.ambiance-wrap') : null;
+    if (wrap) wrap.classList.toggle('is-on', on);
+  }
+  function toggleAmbiance() {
     if (audio && audio.playing) {
-      audio.ctx.suspend(); audio.playing = false;
-      btn.setAttribute('aria-pressed', 'false'); btn.classList.remove('is-on');
+      var now = audio.ctx.currentTime;
+      audio.master.gain.cancelScheduledValues(now);
+      audio.master.gain.setValueAtTime(audio.master.gain.value, now);
+      audio.master.gain.linearRampToValueAtTime(0, now + 0.7);
+      var stopping = audio;
+      setTimeout(function () {
+        if (!stopping.playing) { stopping.stopTimer(); stopping.ctx.suspend(); }
+      }, 800);
+      audio.playing = false;
+      setAmbianceUI(false);
       return;
     }
-    if (!audio) {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      var ctx = new AC();
-      var master = ctx.createGain(); master.gain.value = 0.0;
-      var filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass'; filter.frequency.value = 900;
-      master.connect(filter); filter.connect(ctx.destination);
-      /* Nappe d'accords Am – F – C – G, oscillateurs doux en boucle */
-      var chords = [[110, 164.8, 220, 261.6], [87.3, 130.8, 174.6, 220],
-                    [98, 146.8, 196, 246.9], [82.4, 123.5, 164.8, 196]];
-      var oscs = chords[0].map(function (f) {
-        var o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
-        var g = ctx.createGain(); g.gain.value = 0.16;
-        o.connect(g); g.connect(master); o.start();
-        return o;
-      });
-      var step = 0;
-      var arpNotes = [440, 523.3, 659.3, 880, 659.3, 523.3];
-      var timer = setInterval(function () {
-        if (!audio || !audio.playing) return;
-        var now = ctx.currentTime;
-        if (step % 4 === 0) {
-          var chord = chords[(step / 4) % chords.length];
-          oscs.forEach(function (o, i) {
-            o.frequency.linearRampToValueAtTime(chord[i], now + 2.5);
-          });
-        }
-        var o = ctx.createOscillator(); o.type = 'sine';
-        o.frequency.value = arpNotes[step % arpNotes.length];
-        var g = ctx.createGain();
-        g.gain.setValueAtTime(0, now);
-        g.gain.linearRampToValueAtTime(0.05, now + 0.4);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
-        o.connect(g); g.connect(master); o.start(now); o.stop(now + 2.4);
-        step++;
-      }, 1400);
-      audio = { ctx: ctx, master: master, playing: false, timer: timer };
-    }
-    audio.ctx.resume();
-    audio.master.gain.cancelScheduledValues(audio.ctx.currentTime);
-    audio.master.gain.linearRampToValueAtTime(0.14, audio.ctx.currentTime + 1.2);
-    audio.playing = true;
-    btn.setAttribute('aria-pressed', 'true'); btn.classList.add('is-on');
+    if (!audio) audio = buildAmbiance();
+    if (!audio) return;
+    var start = function () {
+      audio.start();
+      var t = audio.ctx.currentTime;
+      audio.master.gain.cancelScheduledValues(t);
+      audio.master.gain.setValueAtTime(0, t);
+      audio.master.gain.linearRampToValueAtTime(ambianceLevel(), t + 1.6);
+      audio.playing = true;
+      setAmbianceUI(true);
+    };
+    /* iOS Safari : reprendre le contexte dans le geste de l'utilisateur */
+    if (audio.ctx.state === 'suspended') {
+      var p = audio.ctx.resume();
+      if (p && p.then) p.then(start); else start();
+    } else start();
+  }
+  function initAmbianceVolume() {
+    var slider = $('#ambiance-volume');
+    if (!slider) return;
+    slider.addEventListener('input', function () {
+      ambianceVolume = parseInt(slider.value, 10) / 100;
+      if (audio && audio.playing) {
+        audio.master.gain.cancelScheduledValues(audio.ctx.currentTime);
+        audio.master.gain.linearRampToValueAtTime(ambianceLevel(), audio.ctx.currentTime + 0.15);
+      }
+    });
   }
 
   /* ================= Intro ================= */
@@ -1511,6 +1624,7 @@
 
     /* Ambiance + pied de page */
     $('#btn-ambiance').addEventListener('click', toggleAmbiance);
+    initAmbianceVolume();
     $('#btn-copy-discord').addEventListener('click', function () {
       copyText('tintin_001', function () { toast(t('copied')); });
     });
