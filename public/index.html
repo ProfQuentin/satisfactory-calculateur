@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/app.css?v=20261225b">
+<link rel="stylesheet" href="css/app.css?v=20261225c">
 </head>
 <body>
 
@@ -62,16 +62,19 @@
     <span class="drawer-title">SATISFACTORY</span>
     <button id="btn-drawer-close" class="icon-btn" aria-label="Fermer">✕</button>
   </div>
-  <ul class="drawer-nav">
-    <li><button class="drawer-link" data-view="calc"><span class="drawer-ico" aria-hidden="true">⚙</span><span data-i18n="calculator">Calculateur</span></button></li>
-    <li><button class="drawer-link" data-view="map"><span class="drawer-ico" aria-hidden="true">🗺</span><span data-i18n="mapBestiary">Carte &amp; bestiaire</span></button></li>
-    <li><button class="drawer-link" data-view="alt"><span class="drawer-ico" aria-hidden="true">🧪</span><span data-i18n="altRecipes">Recettes alternatives</span></button></li>
-    <li><button class="drawer-link" data-view="progress"><span class="drawer-ico" aria-hidden="true">📈</span><span data-i18n="myProgress">Ma progression</span></button></li>
-    <li><button class="drawer-link" data-view="achievements"><span class="drawer-ico" aria-hidden="true">🏆</span><span data-i18n="achievements">Succès &amp; trophées</span></button></li>
-    <li><button class="drawer-link" data-view="guide"><span class="drawer-ico" aria-hidden="true">📖</span><span data-i18n="guide">Guide — comment ça marche</span></button></li>
-    <li><button class="drawer-link" data-view="lore"><span class="drawer-ico" aria-hidden="true">📜</span><span data-i18n="lore">L’histoire du jeu</span></button></li>
-    <li><button class="drawer-link" data-view="reviews"><span class="drawer-ico" aria-hidden="true">⭐</span><span data-i18n="reviews">Avis</span></button></li>
-  </ul>
+  <div class="drawer-nav">
+    <p class="drawer-section" data-i18n="menuFactory">L’usine</p>
+    <button class="drawer-link" data-view="calc"><span class="drawer-ico" aria-hidden="true">⚙</span><span data-i18n="calculator">Calculateur</span></button>
+    <button class="drawer-link" data-view="alt"><span class="drawer-ico" aria-hidden="true">🧪</span><span data-i18n="altRecipes">Recettes alternatives</span></button>
+    <button class="drawer-link" data-view="map"><span class="drawer-ico" aria-hidden="true">🗺</span><span data-i18n="mapBestiary">Carte &amp; bestiaire</span></button>
+    <p class="drawer-section" data-i18n="menuAdventure">Mon aventure</p>
+    <button class="drawer-link" data-view="progress"><span class="drawer-ico" aria-hidden="true">📈</span><span data-i18n="myProgress">Ma progression</span></button>
+    <button class="drawer-link" data-view="achievements"><span class="drawer-ico" aria-hidden="true">🏆</span><span data-i18n="achievements">Succès &amp; trophées</span></button>
+    <p class="drawer-section" data-i18n="menuDiscover">Découvrir</p>
+    <button class="drawer-link" data-view="guide"><span class="drawer-ico" aria-hidden="true">📖</span><span data-i18n="guide">Guide</span></button>
+    <button class="drawer-link" data-view="lore"><span class="drawer-ico" aria-hidden="true">📜</span><span data-i18n="lore">L’histoire du jeu</span></button>
+    <button class="drawer-link" data-view="reviews"><span class="drawer-ico" aria-hidden="true">⭐</span><span data-i18n="reviews">Avis des joueurs</span></button>
+  </div>
   <div class="drawer-lang">
     <label for="lang-select" data-i18n="language">Langue</label>
     <select id="lang-select">
@@ -226,7 +229,7 @@
 
   <!-- ===== Guide ===== -->
   <section id="view-guide" class="view" hidden>
-    <h1 class="view-title" data-i18n="guide">Guide — comment ça marche</h1>
+    <h1 class="view-title" data-i18n="guide">Guide</h1>
     <div id="guide-content"></div>
   </section>
 
@@ -238,7 +241,7 @@
 
   <!-- ===== Avis des joueurs ===== -->
   <section id="view-reviews" class="view" hidden>
-    <h1 class="view-title" data-i18n="reviews">Avis</h1>
+    <h1 class="view-title" data-i18n="reviews">Avis des joueurs</h1>
     <p class="hint" data-i18n="reviewsIntro">Ce que les pionniers pensent du site. Un avis par compte, modifiable à tout moment.</p>
     <div id="reviews-content"></div>
   </section>
@@ -295,19 +298,19 @@
 </footer>
 
 <!-- Données + moteur (fournis par les autres agents), puis i18n, vues, application -->
-<script src="js/data-items.js?v=20261225b"></script>
-<script src="js/data-recipes.js?v=20261225b"></script>
-<script src="js/data-alt.js?v=20261225b"></script>
-<script src="js/data-world.js?v=20261225b"></script>
-<script src="js/data-map.js?v=20261225b"></script>
-<script src="js/data-guide.js?v=20261225b"></script>
-<script src="js/engine.js?v=20261225b"></script>
-<script src="js/settings.js?v=20261225b"></script>
-<script src="js/share.js?v=20261225b"></script>
-<script src="js/news-popup.js?v=20261225b"></script>
-<script src="js/i18n.js?v=20261225b"></script>
-<script src="js/diagram.js?v=20261225b"></script>
-<script src="js/map.js?v=20261225b"></script>
-<script src="js/app.js?v=20261225b"></script>
+<script src="js/data-items.js?v=20261225c"></script>
+<script src="js/data-recipes.js?v=20261225c"></script>
+<script src="js/data-alt.js?v=20261225c"></script>
+<script src="js/data-world.js?v=20261225c"></script>
+<script src="js/data-map.js?v=20261225c"></script>
+<script src="js/data-guide.js?v=20261225c"></script>
+<script src="js/engine.js?v=20261225c"></script>
+<script src="js/settings.js?v=20261225c"></script>
+<script src="js/share.js?v=20261225c"></script>
+<script src="js/news-popup.js?v=20261225c"></script>
+<script src="js/i18n.js?v=20261225c"></script>
+<script src="js/diagram.js?v=20261225c"></script>
+<script src="js/map.js?v=20261225c"></script>
+<script src="js/app.js?v=20261225c"></script>
 </body>
 </html>
