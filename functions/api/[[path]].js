@@ -4,5 +4,6 @@
 import { handleRequest } from './_lib.js';
 
 export function onRequest(context) {
-  return handleRequest(context.request, context.env);
+  // context entier transmis : /api/news s'en sert pour le cache (waitUntil).
+  return handleRequest(context.request, context.env, context);
 }

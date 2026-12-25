@@ -22,6 +22,8 @@
 // Ne réutilise JAMAIS un PIN bancaire ou de téléphone ici.
 // ============================================================
 
+import { handleNews } from './_news.js';
+
 const PBKDF2_ITERATIONS = 50_000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours
 const MAX_FAILED_ATTEMPTS = 5;
@@ -759,6 +761,7 @@ async function handleDeleteAccount(db, request) {
 // ------------------------------------------------------------
 
 const ROUTES = [
+  { method: 'GET', pattern: /^\/api\/news$/, handler: handleNewsRoute },
   { method: 'POST', pattern: /^\/api\/register$/, handler: handleRegister },
   { method: 'POST', pattern: /^\/api\/login$/, handler: handleLogin },
   { method: 'POST', pattern: /^\/api\/logout$/, handler: handleLogout },
@@ -775,10 +778,17 @@ const ROUTES = [
   { method: 'GET', pattern: /^\/api\/auth\/discord\/callback$/, handler: handleDiscordCallback },
 ];
 
-export async function handleRequest(request, env) {
-  if (!env || !env.DB) return error('DB_NOT_CONFIGURED', 500);
+// Actualités Steam : publiques, sans compte et sans base de données.
+// ctx (contexte Pages) sert au cache en arrière-plan (waitUntil).
+async function handleNewsRoute(db, request, _param, env, ctx) {
+  return handleNews(request, env, ctx);
+}
+
+export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname;
+  // Les actualités fonctionnent même si D1 n'est pas configurée.
+  if ((!env || !env.DB) && path !== '/api/news') return error('DB_NOT_CONFIGURED', 500);
 
   const pathMatches = ROUTES.filter((r) => r.pattern.test(path));
   if (pathMatches.length === 0) return error('NOT_FOUND', 404);
@@ -792,7 +802,7 @@ export async function handleRequest(request, env) {
   }
   try {
     const match = path.match(route.pattern);
-    return await route.handler(env.DB, request, match && match[1] ? decodeURIComponent(match[1]) : undefined, env);
+    return await route.handler(env && env.DB, request, match && match[1] ? decodeURIComponent(match[1]) : undefined, env, ctx);
   } catch (e) {
     console.error('API error:', e);
     return error('INTERNAL', 500);

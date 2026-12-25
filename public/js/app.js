@@ -209,6 +209,12 @@
   var options = { minerMk: 3, purity: 'normal', beltMk: 5, pipeMk: 2, recipeChoices: {},
     overclockExtractors: 100, overclockMachines: 100 };
   var diagramPositions = {}; /* blocs du schéma déplacés à la main, par itemId */
+  /* Plan reçu par lien partagé (#plan=...) : appliqué à la session
+     seulement. Il ne doit écraser ni le compte ni les réglages
+     sauvegardés de la personne qui ouvre le lien : au rechargement
+     sans le fragment, elle retrouve ses propres réglages. */
+  var sharedPlanActive = false;
+  var sharedAltIds = {}; /* recettes du plan partagé, même non débloquées ici */
   var user = null, lastResult = null, currentView = 'calc', currentTab = 'schema', achPlatform = 'pc';
   var MAX_PLANS = 8;
 
@@ -257,7 +263,7 @@
   /* Recalcule le maximum du palier si le suivi est actif.
      Retourne true si un réglage a changé. */
   function applyAutoTier() {
-    if (!SETTINGS) return false;
+    if (!SETTINGS || sharedPlanActive) return false;
     var current = state.settings || snapshotSettings();
     if (current.followProgress === false) return false;
     var next = SETTINGS.applyTierDefaults(current, state.tier);
@@ -290,10 +296,12 @@
         /* Le compte prime sur le navigateur ; si le suivi est actif, le
            maximum est recalculé pour le palier du compte. */
         state.settings = SETTINGS.applyTierDefaults(savedSettings, state.tier);
-        applySettingsToOptions(state.settings);
+        /* Plan partagé en cours : les réglages du compte sont gardés
+           pour plus tard, mais n'écrasent pas le plan affiché. */
+        if (!sharedPlanActive) applySettingsToOptions(state.settings);
         try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (e) { /* ignore */ }
       }
-    } else if (!state.settings) {
+    } else if (!state.settings && !sharedPlanActive) {
       /* Ancien état sans réglages : maximum du palier en attendant un choix. */
       applyAutoTier();
     }
@@ -677,6 +685,7 @@
       machineNameOf: machineNameOf,
       positions: diagramPositions,
       onPositionsChange: function (pos) { diagramPositions = pos || {}; },
+      onShare: shareCurrentPlan,
       toast: toast,
       exportInfo: {
         plans: plans.filter(function (p) { return p.itemId && p.rate > 0; })
@@ -824,7 +833,9 @@
       var alts = (ALT_BY_ITEM[itemId] || []).filter(function (r) { return r.usableInCalc; });
       if (!alts.length) return;
       rows++;
-      var unlocked = alts.filter(function (r) { return state.altUnlocked.indexOf(r.id) >= 0; });
+      var unlocked = alts.filter(function (r) {
+        return state.altUnlocked.indexOf(r.id) >= 0 || sharedAltIds[r.id];
+      });
       var row = h('div', 'alt-choice-row');
       var label = h('label', 'alt-choice-label');
       label.appendChild(iconEl(itemId, 'icon-sm'));
@@ -1110,10 +1121,189 @@
     });
   }
 
+  /* ================= Partage de plan par lien =================
+     Tout le plan tient dans le fragment #plan=... (share.js) :
+     rien n'est envoyé au serveur, le lien marche pour les invités. */
+  function shareCurrentPlan() {
+    var SHARE = window.SAT_SHARE;
+    if (!SHARE) return;
+    var encoded = SHARE.encodePlan({
+      plans: plans.filter(function (pl) { return pl.itemId && pl.rate > 0; }),
+      options: options,
+      diagramPositions: diagramPositions
+    });
+    if (!encoded) { toast(t('pickItemHint')); return; }
+    var url = window.location.origin + window.location.pathname + '#plan=' + encoded;
+    var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (coarse && navigator.share) {
+      navigator.share({ title: 'Satisfactory — ' + t('calculator'), url: url })
+        .catch(function () { /* partage annulé par l'utilisateur */ });
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        toast(t('shareLinkCopied'));
+      }).catch(function () { showShareBox(url); });
+    } else {
+      showShareBox(url);
+    }
+  }
+  function showShareBox(url) {
+    var box = $('#share-box'), input = $('#share-link');
+    if (!box || !input) return;
+    input.value = url;
+    box.hidden = false;
+    input.focus(); input.select();
+  }
+  function applySharedPlan(shared) {
+    plans = shared.plans.slice(0, MAX_PLANS);
+    options.minerMk = shared.options.minerMk;
+    options.beltMk = shared.options.beltMk;
+    options.pipeMk = shared.options.pipeMk;
+    options.purity = shared.options.purity;
+    options.overclockExtractors = shared.options.overclockExtractors;
+    options.overclockMachines = shared.options.overclockMachines;
+    options.recipeChoices = Object.assign({}, shared.options.recipeChoices);
+    diagramPositions = Object.assign({}, shared.diagramPositions);
+    sharedAltIds = {};
+    Object.keys(options.recipeChoices).forEach(function (k) {
+      sharedAltIds[options.recipeChoices[k]] = true;
+    });
+    sharedPlanActive = true;
+    /* Aucune sauvegarde ici : ni saveSettings, ni stateChanged. */
+  }
+  function renderSharedBanner() {
+    var banner = $('#shared-banner');
+    if (!banner) return;
+    banner.hidden = !sharedPlanActive;
+    var saveBtn = $('#btn-save-shared');
+    if (saveBtn) saveBtn.hidden = !user; /* proposé seulement si connecté */
+  }
+  function saveSharedPlan() {
+    if (!user) return;
+    var first = plans.filter(function (pl) { return pl.itemId; })[0];
+    var name = (first ? itemName(first.itemId) : t('plan')) + ' — ' + new Date().toLocaleDateString();
+    var btn = $('#btn-save-shared');
+    if (btn) btn.disabled = true;
+    api('/api/plans', {
+      method: 'POST',
+      body: { name: name, data: { plans: plans, options: options, diagramPositions: diagramPositions } }
+    }).then(function () {
+      toast(t('planSaved'));
+      sharedPlanActive = false;
+      renderSharedBanner();
+    }).catch(function (err) {
+      toast(errorText(err));
+    }).then(function () { if (btn) btn.disabled = false; });
+  }
+
+  /* ================= Actualités officielles (fil Steam) =================
+     /api/news renvoie les annonces officielles nettoyées (cache 1 h
+     côté serveur). Si Steam est injoignable, liste vide : on garde
+     simplement la section statique ci-dessous, sans erreur visible.
+     Les news restent en anglais, c'est indiqué dans l'interface. */
+  var newsCache = null, newsLoading = false;
+  /* Pop-up nouvelle mise à jour : reporté à la visite suivante si on
+     arrive par un retour Discord ou un lien de plan partagé, pour ne
+     pas empiler les écrans. La news n'est alors pas marquée vue. */
+  var newsPopupDeferred = false;
+  var highlightLatestNews = false;
+  function loadNews() {
+    if (newsCache || newsLoading) return;
+    newsLoading = true;
+    api('/api/news').then(function (data) {
+      newsCache = data && Array.isArray(data.news) ? data.news : [];
+    }).catch(function () {
+      newsCache = []; /* aucun pop-up, aucune erreur visible */
+    }).then(function () {
+      newsLoading = false;
+      if (currentView === 'about') renderAbout();
+      maybeShowNewsPopup();
+    });
+  }
+  function formatNewsDate(item) {
+    var locale = { fr: 'fr-FR', en: 'en-US', es: 'es-ES', ar: 'ar-EG', sq: 'sq-AL' }[window.I18N.lang] || 'fr-FR';
+    try {
+      return new Intl.DateTimeFormat(locale, { dateStyle: 'long' })
+        .format(new Date(item.date * 1000));
+    } catch (e) { return ''; }
+  }
+  function maybeShowNewsPopup() {
+    var POPUP = window.SAT_NEWS_POPUP;
+    if (!POPUP || !newsCache || !newsCache.length || newsPopupDeferred) return;
+    var latest = newsCache[0];
+    var stored = null;
+    try { stored = localStorage.getItem(POPUP.STORAGE_KEY); } catch (e) { /* ignore */ }
+    var decision = POPUP.decideNewsPopup(latest, stored);
+    if (decision.action === 'baseline') {
+      /* Première visite : référence silencieuse, pas de pop-up. */
+      try { localStorage.setItem(POPUP.STORAGE_KEY, decision.store); } catch (e) { /* ignore */ }
+      return;
+    }
+    if (decision.action !== 'show') return;
+    /* Jamais par-dessus l'animation d'ouverture : on attend sa fin. */
+    var tries = 0;
+    (function waitIntro() {
+      var intro = document.getElementById('intro');
+      if (intro && !intro.classList.contains('is-done') && tries++ < 40) {
+        setTimeout(waitIntro, 250);
+        return;
+      }
+      showNewsPopup(latest, decision.store);
+    })();
+  }
+  function showNewsPopup(latest, storeKey) {
+    var modal = $('#news-modal');
+    if (!modal || !modal.hidden) return;
+    $('#news-modal-date').textContent = formatNewsDate(latest);
+    $('#news-modal-headline').textContent = latest.title;
+    modal.dataset.storeKey = storeKey || '';
+    modal.hidden = false;
+    var btn = $('#btn-news-view');
+    if (btn) btn.focus();
+  }
+  function closeNewsPopup(markSeen) {
+    var modal = $('#news-modal');
+    if (!modal || modal.hidden) return;
+    if (markSeen && modal.dataset.storeKey && window.SAT_NEWS_POPUP) {
+      try {
+        localStorage.setItem(window.SAT_NEWS_POPUP.STORAGE_KEY, modal.dataset.storeKey);
+      } catch (e) { /* ignore */ }
+    }
+    modal.hidden = true;
+  }
+  function renderNewsBlock(patch) {
+    if (!newsCache || !newsCache.length) return;
+    var block = h('div', 'news-block');
+    block.appendChild(h('h3', 'sub-title', '📰 ' + t('latestNews')));
+    block.appendChild(h('p', 'hint', t('newsSourceNote')));
+    newsCache.forEach(function (n, idx) {
+      var item = h('article', 'patch-item news-item' +
+        (highlightLatestNews && idx === 0 ? ' is-highlight' : ''));
+      var dateText = formatNewsDate(n);
+      if (dateText) item.appendChild(h('p', 'news-date', dateText));
+      var title = h('strong', 'news-title');
+      var link = h('a', null, n.title); /* textContent : jamais de HTML Steam injecté */
+      link.href = n.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      title.appendChild(link);
+      item.appendChild(title);
+      if (n.summary) item.appendChild(h('p', null, n.summary));
+      var more = h('p', 'hint');
+      var moreLink = h('a', null, t('readOnSteam') + ' ↗');
+      moreLink.href = n.url; moreLink.target = '_blank'; moreLink.rel = 'noopener noreferrer';
+      more.appendChild(moreLink);
+      item.appendChild(more);
+      block.appendChild(item);
+    });
+    patch.appendChild(block);
+  }
+
   /* ================= À propos ================= */
   function renderAbout() {
     var patch = $('#patch-content');
     patch.innerHTML = '';
+    loadNews();
+    renderNewsBlock(patch);
     patch.appendChild(h('p', null, t('aboutPatchText')));
     if (WORLD.patch12) {
       var p12 = WORLD.patch12;
@@ -1393,6 +1583,7 @@
     }).catch(function () { /* état indisponible : on garde le local */ });
   }
   function updateAccountBtn() {
+    renderSharedBanner();
     var btn = $('#btn-account');
     btn.querySelector('span').textContent = user ? user.username : t('myAccount');
     btn.classList.toggle('is-connected', !!user);
@@ -1656,6 +1847,9 @@
     $$('[data-i18n]').forEach(function (el) { el.textContent = t(el.dataset.i18n); });
     $$('[data-i18n-ph]').forEach(function (el) { el.placeholder = t(el.dataset.i18nPh); });
     document.title = 'Satisfactory — ' + t('calculator');
+    var copyEl = $('#footer-copyright');
+    if (copyEl) copyEl.textContent = t('copyright', { year: new Date().getFullYear() });
+    renderSharedBanner();
     $('#lang-select').value = window.I18N.lang;
     updateAccountBtn();
   }
@@ -1716,6 +1910,16 @@
        ouverte automatiquement et le toast : l'utilisateur tombe sur un écran
        vide et doit recharger. Au retour Discord, on affiche directement le
        site, connecté, avec juste le toast de confirmation. */
+    /* Lien de plan partagé (#plan=...) : appliqué à la session, sans
+       toucher aux réglages sauvegardés ni au compte du destinataire.
+       Lien corrompu : message clair et démarrage normal. */
+    var sharedFromLink = window.SAT_SHARE
+      ? window.SAT_SHARE.planFromHash(window.location.hash)
+      : { present: false, plan: null };
+    if (sharedFromLink.present && sharedFromLink.plan) {
+      applySharedPlan(sharedFromLink.plan);
+    }
+
     var discordParam = null;
     try {
       var qs = new URLSearchParams(window.location.search);
@@ -1726,7 +1930,8 @@
         window.history.replaceState(null, '', clean);
       }
     } catch (e) { /* ignore */ }
-    if (discordParam) {
+    newsPopupDeferred = !!(discordParam || sharedFromLink.present);
+    if (discordParam || sharedFromLink.present) {
       var introEl = $('#intro');
       if (introEl) introEl.remove();
       document.body.classList.remove('intro-lock');
@@ -1734,12 +1939,40 @@
       runIntro();
     }
     applyStaticI18n();
+    loadNews(); /* fil d'actualités + éventuel pop-up nouvelle mise à jour */
     renderPlans(); recalc(); renderAlt(); renderMaterials();
     renderProgress(); renderAchievements(); renderAbout();
     renderDoc('guide'); renderDoc('lore');
 
     var initial = (location.hash || '#calc').slice(1);
     switchView(VIEWS.indexOf(initial) >= 0 ? initial : 'calc');
+    /* switchView a remplacé #plan=... par #calc : un rechargement
+       repart donc sur les réglages propres du visiteur. */
+    renderSharedBanner();
+    if (sharedFromLink.present) {
+      toast(sharedFromLink.plan ? t('sharedPlanLoaded') : t('sharedPlanInvalid'));
+    }
+    $('#btn-save-shared').addEventListener('click', saveSharedPlan);
+    $('#btn-dismiss-shared').addEventListener('click', function () {
+      $('#shared-banner').hidden = true;
+    });
+    $('#btn-news-close').addEventListener('click', function () { closeNewsPopup(true); });
+    $('#news-modal').addEventListener('click', function (ev) {
+      if (ev.target === ev.currentTarget) closeNewsPopup(true);
+    });
+    $('#btn-news-view').addEventListener('click', function () {
+      closeNewsPopup(true);
+      highlightLatestNews = true;
+      switchView('about');
+      renderAbout();
+      var first = $('.news-item');
+      if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    $('#btn-copy-share').addEventListener('click', function () {
+      var input = $('#share-link');
+      copyText(input.value, function () { toast(t('shareLinkCopied')); });
+      input.select();
+    });
 
     /* Menu hamburger */
     var drawer = $('#drawer'), scrim = $('#drawer-scrim'), menuBtn = $('#btn-menu');
@@ -1757,7 +1990,7 @@
     });
     $('#logo').addEventListener('click', function (ev) { ev.preventDefault(); switchView('calc'); });
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') { setDrawer(false); closeAccount(); }
+      if (ev.key === 'Escape') { setDrawer(false); closeAccount(); closeNewsPopup(true); }
     });
 
     /* Langue */

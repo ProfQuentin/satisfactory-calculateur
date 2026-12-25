@@ -94,6 +94,18 @@
     <div id="plans"></div>
     <button id="btn-add-plan" class="btn btn-ghost"><span aria-hidden="true">＋</span> <span data-i18n="addPlan">Ajouter un plan</span></button>
 
+    <!-- Plan reçu par lien partagé : bandeau + enregistrement optionnel -->
+    <div id="shared-banner" class="shared-banner" hidden>
+      <span data-i18n="sharedPlanBanner">Vous regardez un plan partagé. Vos réglages et votre compte ne sont pas modifiés.</span>
+      <button id="btn-save-shared" class="btn btn-small" data-i18n="saveToMyPlans">Enregistrer dans Mes plans</button>
+      <button id="btn-dismiss-shared" class="icon-btn" aria-label="Fermer">✕</button>
+    </div>
+    <!-- Repli copie du lien de partage (presse-papiers indisponible) -->
+    <div id="share-box" class="share-box" hidden>
+      <input id="share-link" type="text" readonly aria-label="Lien du plan">
+      <button id="btn-copy-share" class="btn btn-small" data-i18n="copy">Copier</button>
+    </div>
+
     <details id="advanced" class="panel">
       <summary data-i18n="advancedSettings">Réglages avancés</summary>
       <label class="follow-progress">
@@ -248,6 +260,20 @@
   </div>
 </div>
 
+<!-- ===== Pop-up nouvelle mise à jour du jeu ===== -->
+<div id="news-modal" class="modal news-modal" hidden role="dialog" aria-modal="true" aria-labelledby="news-modal-title">
+  <div class="modal-card news-card">
+    <img class="news-logo" src="img/logo-sc.png" alt="" width="64" height="64">
+    <h2 id="news-modal-title" data-i18n="newUpdateTitle">Nouvelle mise à jour Satisfactory</h2>
+    <p id="news-modal-date" class="news-date"></p>
+    <p id="news-modal-headline" class="news-headline" dir="auto"></p>
+    <div class="btn-row news-actions">
+      <button id="btn-news-view" class="btn" data-i18n="viewNews">Voir l’actualité</button>
+      <button id="btn-news-close" class="btn btn-ghost" data-i18n="later">Plus tard</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
 <footer id="footer">
@@ -256,6 +282,7 @@
     <button id="btn-copy-discord" class="btn btn-small btn-ghost" data-i18n="copy">Copier</button>
   </p>
   <p class="footer-legal" data-i18n="fanMade">Site fan-made, non affilié à Coffee Stain Studios. Satisfactory est une marque de Coffee Stain Studios.</p>
+  <p class="footer-legal" id="footer-copyright">© 2026 Quentin — code et design du site. Satisfactory, ses noms et images appartiennent à Coffee Stain Studios. Site de fan gratuit, non affilié ni approuvé.</p>
   <p class="footer-legal"><a href="/conditions">Conditions d'utilisation</a> · <a href="/confidentialite">Politique de confidentialité</a></p>
 </footer>
 
@@ -268,6 +295,8 @@
 <script src="js/data-guide.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/share.js"></script>
+<script src="js/news-popup.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/diagram.js"></script>
 <script src="js/map.js"></script>

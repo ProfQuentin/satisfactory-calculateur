@@ -73,6 +73,15 @@
       unlockItems: 'Ouverture : pièces requises', guards: 'Gardé par',
       slugBlue: 'Limaces bleues', slugYellow: 'Limaces jaunes', slugPurple: 'Limaces violettes',
       diagramHint: 'Attrapez un bloc pour le déplacer, glissez le fond pour naviguer, molette ou pincement pour zoomer.',
+      sharePlan: 'Partager ce plan', shareLinkCopied: 'Lien du plan copié !',
+      sharedPlanLoaded: 'Plan partagé chargé !', sharedPlanInvalid: 'Ce lien de plan est illisible, le site démarre normalement.',
+      sharedPlanBanner: 'Vous regardez un plan partagé. Vos réglages et votre compte ne sont pas modifiés.',
+      saveToMyPlans: 'Enregistrer dans Mes plans',
+      copyright: '© {year} Quentin — code et design du site. Satisfactory, ses noms et images appartiennent à Coffee Stain Studios. Site de fan gratuit, non affilié ni approuvé.',
+      latestNews: 'Dernières actualités officielles',
+      newsSourceNote: 'Fil automatique des annonces officielles sur Steam (en anglais), mis à jour tout seul. Les données du calculateur, elles, sont vérifiées à la main après chaque gros patch.',
+      readOnSteam: 'Lire sur Steam',
+      newUpdateTitle: 'Nouvelle mise à jour Satisfactory', viewNews: 'Voir l’actualité', later: 'Plus tard',
       byproduct: 'Sous-produit', extraction: 'Extraction', count: 'Nombre', capacityWarning: 'capacité du transport dépassée'
     },
     en: {
@@ -145,6 +154,15 @@
       unlockItems: 'Opening: parts required', guards: 'Guarded by',
       slugBlue: 'Blue Power Slugs', slugYellow: 'Yellow Power Slugs', slugPurple: 'Purple Power Slugs',
       diagramHint: 'Grab a block to move it, drag the background to pan, scroll or pinch to zoom.',
+      sharePlan: 'Share this plan', shareLinkCopied: 'Plan link copied!',
+      sharedPlanLoaded: 'Shared plan loaded!', sharedPlanInvalid: 'This plan link is unreadable; the site starts normally.',
+      sharedPlanBanner: 'You are viewing a shared plan. Your settings and account are unchanged.',
+      saveToMyPlans: 'Save to My plans',
+      copyright: '© {year} Quentin — site code and design. Satisfactory, its names and images belong to Coffee Stain Studios. Free fan site, not affiliated or endorsed.',
+      latestNews: 'Latest official news',
+      newsSourceNote: 'Automatic feed of official Steam announcements (in English), updated on its own. Calculator data is checked by hand after each big patch.',
+      readOnSteam: 'Read on Steam',
+      newUpdateTitle: 'New Satisfactory update', viewNews: 'View the news', later: 'Later',
       byproduct: 'By-product', extraction: 'Extraction', count: 'Count', capacityWarning: 'transport capacity exceeded'
     },
     es: {
@@ -217,6 +235,15 @@
       unlockItems: 'Apertura: piezas necesarias', guards: 'Custodiado por',
       slugBlue: 'Babosas azules', slugYellow: 'Babosas amarillas', slugPurple: 'Babosas moradas',
       diagramHint: 'Agarra un bloque para moverlo, arrastra el fondo para navegar, rueda o pellizco para acercar.',
+      sharePlan: 'Compartir este plan', shareLinkCopied: '¡Enlace del plan copiado!',
+      sharedPlanLoaded: '¡Plan compartido cargado!', sharedPlanInvalid: 'Este enlace de plan no se puede leer; el sitio arranca con normalidad.',
+      sharedPlanBanner: 'Estás viendo un plan compartido. Tus ajustes y tu cuenta no cambian.',
+      saveToMyPlans: 'Guardar en Mis planes',
+      copyright: '© {year} Quentin — código y diseño del sitio. Satisfactory, sus nombres e imágenes pertenecen a Coffee Stain Studios. Sitio de fans gratuito, no afiliado ni aprobado.',
+      latestNews: 'Últimas noticias oficiales',
+      newsSourceNote: 'Flujo automático de anuncios oficiales en Steam (en inglés), se actualiza solo. Los datos de la calculadora se comprueban a mano tras cada parche grande.',
+      readOnSteam: 'Leer en Steam',
+      newUpdateTitle: 'Nueva actualización de Satisfactory', viewNews: 'Ver la noticia', later: 'Más tarde',
       byproduct: 'Subproducto', extraction: 'Extracción', count: 'Cantidad', capacityWarning: 'capacidad de transporte superada'
     },
     ar: {
@@ -289,6 +316,15 @@
       unlockItems: 'الفتح: قطع مطلوبة', guards: 'يحرسه',
       slugBlue: 'البزاقات الزرقاء', slugYellow: 'البزاقات الصفراء', slugPurple: 'البزاقات البنفسجية',
       diagramHint: 'أمسك كتلة لتحريكها، واسحب الخلفية للتنقل، والعجلة أو القرص للتكبير.',
+      sharePlan: 'مشاركة هذه الخطة', shareLinkCopied: 'تم نسخ رابط الخطة!',
+      sharedPlanLoaded: 'تم تحميل الخطة المشتركة!', sharedPlanInvalid: 'رابط الخطة هذا غير قابل للقراءة؛ يبدأ الموقع بشكل عادي.',
+      sharedPlanBanner: 'أنت تشاهد خطة مشتركة. إعداداتك وحسابك لم يتغيرا.',
+      saveToMyPlans: 'حفظ في خططي',
+      copyright: '© {year} Quentin — كود الموقع وتصميمه. Satisfactory وأسماؤها وصورها ملك لـ Coffee Stain Studios. موقع معجبين مجاني، غير تابع ولا معتمد.',
+      latestNews: 'آخر الأخبار الرسمية',
+      newsSourceNote: 'تدفق تلقائي للإعلانات الرسمية على Steam (بالإنجليزية)، يتحدث من تلقاء نفسه. أما بيانات الحاسبة فتُتحقق يدويًا بعد كل تحديث كبير.',
+      readOnSteam: 'اقرأ على Steam',
+      newUpdateTitle: 'تحديث جديد لـ Satisfactory', viewNews: 'عرض الخبر', later: 'لاحقًا',
       byproduct: 'منتج جانبي', extraction: 'الاستخراج', count: 'العدد', capacityWarning: 'تم تجاوز سعة النقل'
     },
     sq: {
@@ -361,6 +397,15 @@
       unlockItems: 'Hapja: pjesë të nevojshme', guards: 'Ruhet nga',
       slugBlue: 'Kërmij blu', slugYellow: 'Kërmij të verdhë', slugPurple: 'Kërmij vjollcë',
       diagramHint: 'Kap një bllok për ta lëvizur, tërhiq sfondin për të lundruar, rrota ose shtrëngimi për të zmadhuar.',
+      sharePlan: 'Ndaj këtë plan', shareLinkCopied: 'Lidhja e planit u kopjua!',
+      sharedPlanLoaded: 'Plani i ndarë u ngarkua!', sharedPlanInvalid: 'Kjo lidhje plani nuk lexohet; faqja nis normalisht.',
+      sharedPlanBanner: 'Po shikon një plan të ndarë. Cilësimet dhe llogaria jote nuk ndryshojnë.',
+      saveToMyPlans: 'Ruaj te Planet e mia',
+      copyright: '© {year} Quentin — kodi dhe dizajni i faqes. Satisfactory, emrat dhe imazhet e saj i përkasin Coffee Stain Studios. Faqe falas nga fansat, jo e lidhur dhe jo e miratuar.',
+      latestNews: 'Lajmet e fundit zyrtare',
+      newsSourceNote: 'Rrjedhë automatike e njoftimeve zyrtare në Steam (në anglisht), përditësohet vetë. Të dhënat e llogaritësit kontrollohen me dorë pas çdo patch-i të madh.',
+      readOnSteam: 'Lexo në Steam',
+      newUpdateTitle: 'Përditësim i ri i Satisfactory', viewNews: 'Shiko lajmin', later: 'Më vonë',
       byproduct: 'Nënprodukt', extraction: 'Nxjerrja', count: 'Numri', capacityWarning: 'kapaciteti i transportit u tejkalua'
     }
   };

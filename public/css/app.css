@@ -572,3 +572,33 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .or-separator { text-align: center; opacity: .6; margin: .6rem 0; }
 .discord-linked { display: flex; align-items: center; gap: .5rem; margin: .6rem 0; }
 .discord-avatar { border-radius: 50%; }
+
+/* ============ Partage de plan + actualités ============ */
+.shared-banner {
+  display: flex; gap: .6rem; align-items: center; flex-wrap: wrap;
+  background: rgba(250,149,73,.13); border: 1px solid var(--accent-dark);
+  border-radius: 9px; padding: .65rem .8rem; margin: .7rem 0; font-weight: 600;
+}
+.shared-banner[hidden] { display: none; }
+.shared-banner span { flex: 1; min-width: 200px; }
+.share-box { display: flex; gap: .6rem; margin: .7rem 0; }
+.share-box[hidden] { display: none; }
+.share-box input {
+  flex: 1; min-width: 0; padding: .5rem .7rem; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text);
+}
+.news-block { margin-bottom: 1rem; }
+.news-item .news-date { color: var(--accent); font-weight: 700; font-size: .88rem; margin: 0 0 .15rem; }
+.news-item .news-title { display: block; }
+.news-item .news-title a { color: var(--text); text-decoration: none; }
+.news-item .news-title a:hover { color: var(--accent); text-decoration: underline; }
+.news-modal { align-items: center; z-index: 120; }
+.news-card { text-align: center; max-width: min(440px, 100%); }
+.news-logo { border-radius: 14px; }
+.news-card h2 { margin: .5rem 0 .2rem; }
+.news-card .news-date { color: var(--accent); font-weight: 700; margin: 0; }
+.news-headline { font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; }
+.news-actions { justify-content: center; }
+.news-item.is-highlight {
+  outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px;
+}

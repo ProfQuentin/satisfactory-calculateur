@@ -501,6 +501,13 @@
     exportBtn.className = 'btn btn-small'; exportBtn.textContent = '🖼 ' + ctx.t('exportImage');
     exportBtn.addEventListener('click', function () { exportPng(exportBtn); });
     btns.appendChild(exportBtn);
+    if (ctx && typeof ctx.onShare === 'function') {
+      var shareBtn = document.createElement('button');
+      shareBtn.className = 'btn btn-small btn-ghost';
+      shareBtn.textContent = '🔗 ' + ctx.t('sharePlan');
+      shareBtn.addEventListener('click', function () { ctx.onShare(); });
+      btns.appendChild(shareBtn);
+    }
     toolbar.appendChild(btns);
     container.appendChild(toolbar);
 
