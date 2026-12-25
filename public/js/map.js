@@ -225,8 +225,11 @@
     container.appendChild(filtersWrap);
 
     /* --- Carte --- */
+    /* Coque plein écran : carte + boutons, sans la recherche ni les filtres. */
+    var mapShell = h('div', 'map-shell');
+    container.appendChild(mapShell);
     var viewport = h('div', 'map-viewport');
-    container.appendChild(viewport);
+    mapShell.appendChild(viewport);
     var svg = svgEl('svg', { 'class': 'map-svg', role: 'img', 'aria-label': ctx.t('mapBestiary') }, viewport);
     var worldG = svgEl('g', null, svg);
     svgEl('rect', { x: -200, y: -200, width: W + 400, height: H + 400, 'class': 'map-sea' }, worldG);
@@ -400,7 +403,33 @@
     var fitBtn = h('button', 'btn btn-small', ctx.t('fitScreen'));
     fitBtn.addEventListener('click', fit);
     mapTools.appendChild(fitBtn);
-    container.appendChild(mapTools);
+    if (window.FullscreenView) {
+      var fsBtn = h('button', 'btn btn-small btn-ghost');
+      var fsIcon = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+      var fsIconExit = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+      var fsLabel = document.createElement('span');
+      function syncFsBtn() {
+        var on = window.FullscreenView.isActive(mapShell);
+        fsBtn.innerHTML = on ? fsIconExit : fsIcon;
+        fsLabel.textContent = ctx.t(on ? 'exitFullscreen' : 'fullscreen');
+        fsBtn.appendChild(fsLabel);
+        fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      syncFsBtn();
+      fsBtn.addEventListener('click', function () {
+        window.FullscreenView.toggle(mapShell, {
+          rotateText: ctx.t('rotatePhone'),
+          onChange: function () {
+            if (fsBtn.isConnected) syncFsBtn();
+            requestAnimationFrame(fit);
+            setTimeout(fit, 180);
+          },
+          onResize: function () { fit(); }
+        });
+      });
+      mapTools.appendChild(fsBtn);
+    }
+    mapShell.appendChild(mapTools);
     viewport.addEventListener('wheel', function (ev) {
       ev.preventDefault();
       var r = viewport.getBoundingClientRect();

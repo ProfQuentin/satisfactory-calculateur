@@ -209,12 +209,21 @@
   var options = { minerMk: 3, purity: 'normal', beltMk: 5, pipeMk: 2, recipeChoices: {},
     overclockExtractors: 100, overclockMachines: 100 };
   var diagramPositions = {}; /* blocs du schéma déplacés à la main, par itemId */
+  /* Boost par bloc (clic sur un bloc du schéma) : {itemId: %} surcharge
+     le boost global pour ce seul bloc. Gisements du mode inversé :
+     {rawId: {count, purity, rate?}}. */
+  var calcMode = 'normal'; /* 'normal' | 'inverse' */
+  var nodeClocks = {};
+  var deposits = {};
+  var drivenTarget = null; /* débit visé tapé sur un bloc : {itemId, rate} */
+  var inverseInfo = null; /* dernier résultat calculateInverse */
   /* Plan reçu par lien partagé (#plan=...) : appliqué à la session
      seulement. Il ne doit écraser ni le compte ni les réglages
      sauvegardés de la personne qui ouvre le lien : au rechargement
      sans le fragment, elle retrouve ses propres réglages. */
   var sharedPlanActive = false;
   var sharedAltIds = {}; /* recettes du plan partagé, même non débloquées ici */
+  var assistantInstance = null;
   var user = null, lastResult = null, currentView = 'calc', currentTab = 'schema', achPlatform = 'pc';
   var MAX_PLANS = 8;
 
@@ -235,7 +244,9 @@
       purity: options.purity,
       overclockExtractors: options.overclockExtractors,
       overclockMachines: options.overclockMachines,
-      followProgress: state.settings ? state.settings.followProgress !== false : true
+      followProgress: state.settings ? state.settings.followProgress !== false : true,
+      /* Un plan partagé ne doit pas écraser le mode sauvegardé du visiteur. */
+      calcMode: sharedPlanActive && state.settings ? (state.settings.calcMode || 'normal') : calcMode
     };
   }
   function applySettingsToOptions(s) {
@@ -244,6 +255,7 @@
     options.purity = s.purity;
     options.overclockExtractors = s.overclockExtractors;
     options.overclockMachines = s.overclockMachines;
+    if (!sharedPlanActive) calcMode = s.calcMode === 'inverse' ? 'inverse' : 'normal';
     var box = $('#opt-follow-progress');
     if (box) box.checked = s.followProgress !== false;
     if ($('#opt-miner')) syncOptionInputs();
@@ -380,7 +392,53 @@
   }
 
   /* ================= Moteur : engine.js ou secours local ================= */
+  function engineOptArgs() {
+    return {
+      drillMk: options.minerMk, purity: options.purity,
+      beltMk: options.beltMk, pipeMk: options.pipeMk,
+      overclockExtractors: options.overclockExtractors,
+      overclockMachines: options.overclockMachines,
+      nodeClocks: Object.assign({}, nodeClocks),
+      altChoices: Object.assign({}, options.recipeChoices)
+    };
+  }
   function runCalculate() {
+    inverseInfo = null;
+    if (calcMode === 'inverse') {
+      var first = plans.filter(function (p) { return p.itemId; })[0];
+      if (!first) return null;
+      var eng = window.SAT_ENGINE;
+      if (!eng || typeof eng.calculateInverse !== 'function') return null;
+      if (drivenTarget && typeof eng.calculateFromNode === 'function') {
+        try {
+          inverseInfo = eng.calculateFromNode(first.itemId, drivenTarget.itemId,
+            drivenTarget.rate, engineOptArgs());
+        } catch (e) { console.warn('calculateFromNode a échoué.', e); return null; }
+        if (!inverseInfo.ok) return null;
+        first.rate = inverseInfo.rate;
+        return inverseInfo.result;
+      }
+      try {
+        inverseInfo = eng.calculateInverse(first.itemId, deposits, engineOptArgs());
+        /* Première visite d'une matière : gisement par défaut (1, pureté
+           des réglages) pour une lecture immédiate. Un 0 explicite de
+           l'utilisateur, lui, reste un « pas de gisement » assumé. */
+        var created = false;
+        (inverseInfo.requiredRaw || []).forEach(function (rawId) {
+          if (!deposits[rawId]) {
+            var info = eng.extractionInfo(rawId, options.minerMk, options.purity);
+            deposits[rawId] = info.harvested
+              ? { count: 0, purity: options.purity, rate: 60 }
+              : { count: 1, purity: options.purity };
+            created = true;
+          }
+        });
+        if (created) inverseInfo = eng.calculateInverse(first.itemId, deposits, engineOptArgs());
+      } catch (e) { console.warn('calculateInverse a échoué.', e); return null; }
+      if (!inverseInfo.ok) return null; /* message clair dans le panneau */
+      first.rate = inverseInfo.rate; /* cohérent si retour en mode normal */
+      return inverseInfo.result;
+    }
     var active = plans.filter(function (p) { return p.itemId && p.rate > 0; });
     if (!active.length) return null;
     var planArgs = active.map(function (p) {
@@ -393,6 +451,7 @@
       pipeMk: options.pipeMk, pipe: options.pipeMk,
       overclockExtractors: options.overclockExtractors,
       overclockMachines: options.overclockMachines,
+      nodeClocks: Object.assign({}, nodeClocks),
       tier: state.tier, altUnlocked: state.altUnlocked.slice(),
       recipeChoices: Object.assign({}, options.recipeChoices),
       altChoices: Object.assign({}, options.recipeChoices),
@@ -415,8 +474,10 @@
     var minerRate = { 1: 60, 2: 120, 3: 240 }[options.minerMk] || 240;
     var purityFactor = { impure: 0.5, normal: 1, pure: 2 }[options.purity] || 1;
     var minerPower = { 1: 5, 2: 12, 3: 30 }[options.minerMk] || 30;
-    var ocExt = (options.overclockExtractors || 100) / 100;
-    var ocMach = (options.overclockMachines || 100) / 100;
+    function clockOf(itemId, raw) {
+      if (nodeClocks[itemId] != null) return nodeClocks[itemId];
+      return raw ? (options.overclockExtractors || 100) : (options.overclockMachines || 100);
+    }
     var OC_EXP = 1.321928;
     function ensure(itemId) {
       if (!nodes[itemId]) {
@@ -441,23 +502,27 @@
             : node.itemId === 'crude-oil' ? 'oil-extractor'
             : node.itemId === 'nitrogen-gas' ? 'resource-well-extractor'
             : 'miner-mk' + options.minerMk;
-          node.machines = node.rate / (minerRate * purityFactor * ocExt);
-          node.powerMW = node.machines * minerPower * Math.pow(ocExt, OC_EXP);
-          node.clockPercent = options.overclockExtractors || 100;
+          var extClock = clockOf(node.itemId, true);
+          node.machines = node.rate / (minerRate * purityFactor * extClock / 100);
+          node.powerMW = node.machines * minerPower * Math.pow(extClock / 100, OC_EXP);
+          node.clockPercent = extClock;
+          node.clockCustom = nodeClocks[node.itemId] != null;
           node.machineName = t('extraction');
         }
         return;
       }
       var out = recipe.outputs.filter(function (o) { return o.itemId === itemId; })[0] || recipe.outputs[0];
       var perMin = recipe.time ? out.amount * 60 / recipe.time : out.amount;
-      var machines = perMin > 0 ? rate / (perMin * ocMach) : 0;
+      var machClock = clockOf(itemId, false);
+      var machines = perMin > 0 ? rate / (perMin * machClock / 100) : 0;
       node.machines += machines;
-      node.clockPercent = options.overclockMachines || 100;
+      node.clockPercent = machClock;
+      node.clockCustom = nodeClocks[itemId] != null;
       node.machineName = machineName(recipe);
       node.machine = recipe.machineId || null;
       node.recipeName = recipeName(recipe);
       var machine = recipe.machineId && MACHINES[recipe.machineId];
-      if (machine) node.powerMW += machines * machine.power * Math.pow(ocMach, OC_EXP);
+      if (machine) node.powerMW += machines * machine.power * Math.pow(machClock / 100, OC_EXP);
       var batchesPerMin = out.amount > 0 ? rate / out.amount : 0;
       seen[itemId] = true;
       recipe.inputs.forEach(function (inp) {
@@ -507,11 +572,13 @@
   function renderPlans() {
     var box = $('#plans');
     box.innerHTML = '';
-    plans.forEach(function (plan, idx) {
+    /* Mode inversé : un seul produit final, pas de débit à saisir. */
+    var shown = calcMode === 'inverse' ? plans.slice(0, 1) : plans;
+    shown.forEach(function (plan, idx) {
       var card = h('div', 'plan-card');
       var head = h('div', 'plan-head');
       head.appendChild(h('strong', null, t('plan') + ' ' + (idx + 1)));
-      if (plans.length > 1) {
+      if (calcMode !== 'inverse' && plans.length > 1) {
         var rm = h('button', 'icon-btn icon-btn-danger'); rm.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
         rm.title = t('removePlan'); rm.setAttribute('aria-label', t('removePlan'));
         rm.addEventListener('click', function () {
@@ -551,9 +618,10 @@
           opt.addEventListener('mousedown', function (ev) {
             ev.preventDefault();
             plan.itemId = it.id;
+            if (idx === 0) drivenTarget = null;
             input.value = itemName(it);
             dropdown.hidden = true;
-            refreshIcon(); recalc();
+            refreshIcon(); closeNodeBoost(); recalc();
           });
           dropdown.appendChild(opt);
         });
@@ -581,6 +649,7 @@
       row.appendChild(picker);
 
       var rateWrap = h('label', 'rate-wrap');
+      if (calcMode === 'inverse') rateWrap.hidden = true;
       rateWrap.appendChild(h('span', null, t('ratePerMin')));
       var rate = document.createElement('input');
       rate.type = 'number'; rate.min = '0'; rate.step = 'any'; rate.value = String(plan.rate);
@@ -594,12 +663,338 @@
       box.appendChild(card);
     });
     $('#btn-add-plan').disabled = plans.length >= MAX_PLANS;
-    $('#btn-add-plan').style.display = plans.length >= MAX_PLANS ? 'none' : '';
+    $('#btn-add-plan').style.display =
+      (calcMode === 'inverse' || plans.length >= MAX_PLANS) ? 'none' : '';
   }
 
   /* ================= Calculateur : schéma / détail / choix de recettes ================= */
   var recalcTimer = null;
   function recalcSoon() { clearTimeout(recalcTimer); recalcTimer = setTimeout(recalc, 180); }
+
+  /* ================= Mode normal / inversé + gisements =================
+     Les réglages simples existants (foreuse/convoyeur/tuyau, suivi de
+     progression) ne changent pas : en mode inversé, le convoyeur choisi
+     sert en plus de plafond par gisement (un extracteur = un tapis). */
+  function syncCalcModeUI() {
+    $$('.calc-mode-btn').forEach(function (btn) {
+      var active = btn.dataset.calcMode === calcMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+    var hint = $('#calc-mode-hint');
+    if (hint) hint.textContent = t(calcMode === 'inverse' ? 'calcModeInverseHint' : 'calcModeNormalHint');
+    var panel = $('#inverse-panel');
+    if (panel) panel.hidden = calcMode !== 'inverse';
+  }
+  function setCalcMode(mode, save) {
+    drivenTarget = null; /* choix manuel du mode : on repart des gisements/débit */
+    calcMode = mode === 'inverse' ? 'inverse' : 'normal';
+    closeNodeBoost();
+    syncCalcModeUI();
+    renderPlans();
+    if (save && !sharedPlanActive) saveSettings();
+    recalc();
+  }
+  var depositsSignature = '';
+  function renderDeposits() {
+    var panel = $('#inverse-panel'), box = $('#deposits');
+    if (!panel || !box) return;
+    panel.hidden = calcMode !== 'inverse';
+    if (calcMode !== 'inverse') { depositsSignature = ''; return; }
+    var required = inverseInfo && inverseInfo.requiredRaw ? inverseInfo.requiredRaw : [];
+    var sig = required.join(',') + '|' + window.I18N.lang + '|' + options.minerMk +
+      '|' + (drivenTarget ? drivenTarget.itemId + ':' + drivenTarget.rate : '');
+    if (sig !== depositsSignature) {
+      depositsSignature = sig;
+      box.innerHTML = '';
+      if (drivenTarget) {
+        box.appendChild(h('p', 'hint', t('drivenHint')));
+        var backBtn = h('button', 'btn btn-small btn-ghost', t('backToDeposits'));
+        backBtn.type = 'button';
+        backBtn.addEventListener('click', function () {
+          drivenTarget = null; depositsSignature = ''; recalc();
+        });
+        box.appendChild(backBtn);
+        updateInverseUI();
+        return;
+      }
+      if (plans.length > 1) box.appendChild(h('p', 'hint', t('inverseOnlyFirst')));
+      required.forEach(function (rawId) {
+        if (!deposits[rawId]) deposits[rawId] = { count: 1, purity: options.purity };
+        var dep = deposits[rawId];
+        var info = window.SAT_ENGINE
+          ? window.SAT_ENGINE.extractionInfo(rawId, options.minerMk, dep.purity || options.purity)
+          : { harvested: false };
+        var row = h('div', 'deposit-row');
+        row.dataset.rawId = rawId;
+        var name = h('span', 'deposit-name');
+        name.appendChild(iconEl(rawId, 'icon-sm'));
+        name.appendChild(h('span', null, itemName(rawId)));
+        var badge = h('span', 'deposit-limiting-badge', '★');
+        badge.hidden = true;
+        name.appendChild(badge);
+        row.appendChild(name);
+        if (info.harvested) {
+          var rateLab = h('label', null);
+          rateLab.appendChild(h('span', null, t('harvestedRate')));
+          var rateIn = document.createElement('input');
+          rateIn.type = 'number'; rateIn.min = '0'; rateIn.step = 'any';
+          rateIn.value = String(dep.rate != null ? dep.rate : 60);
+          rateIn.addEventListener('input', function () {
+            dep.rate = parseFloat(rateIn.value) || 0;
+            recalcSoon();
+          });
+          rateLab.appendChild(rateIn);
+          row.appendChild(rateLab);
+          row.appendChild(h('span'));
+        } else {
+          var countLab = h('label', null);
+          countLab.appendChild(h('span', null, t('depositCount')));
+          var countIn = document.createElement('input');
+          countIn.type = 'number'; countIn.min = '0'; countIn.step = '1';
+          countIn.value = String(dep.count != null ? dep.count : 1);
+          countIn.addEventListener('input', function () {
+            dep.count = parseFloat(countIn.value) || 0;
+            recalcSoon();
+          });
+          countLab.appendChild(countIn);
+          row.appendChild(countLab);
+          if (rawId === 'water') {
+            row.appendChild(h('span'));
+          } else {
+            var purLab = h('label', null);
+            purLab.appendChild(h('span', null, t('purity')));
+            var purSel = document.createElement('select');
+            [['impure', t('impure')], ['normal', t('normal')], ['pure', t('pure')]].forEach(function (o) {
+              var opt = document.createElement('option');
+              opt.value = o[0]; opt.textContent = o[1];
+              purSel.appendChild(opt);
+            });
+            purSel.value = dep.purity || options.purity;
+            purSel.addEventListener('change', function () {
+              dep.purity = purSel.value;
+              recalc();
+            });
+            purLab.appendChild(purSel);
+            row.appendChild(purLab);
+          }
+        }
+        var supply = h('span', 'deposit-supply');
+        supply.dataset.depositSupply = rawId;
+        row.appendChild(supply);
+        box.appendChild(row);
+      });
+    }
+    updateInverseUI();
+  }
+  function updateInverseUI() {
+    var box = $('#inverse-result');
+    if (!box) return;
+    box.innerHTML = '';
+    box.classList.remove('is-missing');
+    if (calcMode !== 'inverse' || !inverseInfo) return;
+    /* Apports + badge du facteur limitant, sans reconstruire les champs
+       (on ne perd pas le focus pendant la saisie). */
+    $$('.deposit-row').forEach(function (row) {
+      var rawId = row.dataset.rawId;
+      var sup = inverseInfo.supplies && inverseInfo.supplies[rawId];
+      var limiting = inverseInfo.ok && inverseInfo.limitingAll.indexOf(rawId) >= 0;
+      row.classList.toggle('is-limiting', !!limiting);
+      var badge = $('.deposit-limiting-badge', row);
+      if (badge) badge.hidden = !limiting;
+      var supplyEl = $('[data-deposit-supply]', row);
+      if (supplyEl && sup) {
+        var txt = t('depositSupply', { rate: fmt(sup.supply) });
+        if (!sup.harvested && sup.perDeposit > 0)
+          txt += ' · ' + t('depositEach', { rate: fmt(sup.perDeposit) });
+        if (inverseInfo.ok && sup.supply - sup.used > 0.01)
+          txt += ' · ' + t('inverseSurplus', { rate: fmt(sup.supply - sup.used) });
+        supplyEl.textContent = txt;
+      }
+    });
+    if (!inverseInfo.ok) {
+      box.classList.add('is-missing');
+      box.appendChild(h('strong', null, t('inverseMissing', {
+        names: inverseInfo.missing.map(function (id) { return itemName(id); }).join(', ')
+      })));
+      return;
+    }
+    var maxLine = h('div');
+    maxLine.appendChild(h('span', 'inverse-max',
+      t('maxProduction') + ' : ' + fmt(inverseInfo.rate) + ' ' + t('perMin') +
+      ' — ' + itemName(inverseInfo.item)));
+    box.appendChild(maxLine);
+    var limLine = h('p');
+    if (inverseInfo.driven) {
+      limLine.appendChild(h('span', 'inverse-limiting', t('drivenBy', {
+        name: itemName(inverseInfo.targetItem), rate: fmt(inverseInfo.targetRate)
+      })));
+      box.appendChild(limLine);
+      if (inverseInfo.targetTransport && inverseInfo.targetTransport.linesNeeded > 1) {
+        var tt = inverseInfo.targetTransport;
+        box.appendChild(h('p', null, t(
+          tt.type === 'pipe' ? 'outputTransportLinesPipe' : 'outputTransportLines', {
+            rate: fmt(inverseInfo.targetRate), n: fmt(tt.linesNeeded, 0),
+            mk: tt.mk, cap: fmt(tt.capacity, 0)
+          })));
+      }
+    } else {
+      limLine.appendChild(h('span', 'inverse-limiting', t('limitingFactor', {
+        name: inverseInfo.limitingAll.map(function (id) { return itemName(id); }).join(' + ')
+      })));
+      box.appendChild(limLine);
+    }
+    /* Si c'est le tapis (ou le tuyau) qui plafonne, le dire clairement. */
+    (inverseInfo.transportLimits || []).forEach(function (lim) {
+      box.appendChild(h('p', 'inverse-limiting', t(
+        lim.type === 'pipe' ? 'pipeLimiting' : 'beltLimiting', {
+          mk: lim.mk, name: itemName(lim.rawId),
+          cap: fmt(lim.capacity, 0), uncapped: fmt(lim.perDepositUncapped, 0)
+        })));
+    });
+    if (inverseInfo.outputTransport && inverseInfo.outputTransport.linesNeeded > 1) {
+      var ot = inverseInfo.outputTransport;
+      box.appendChild(h('p', null, t(
+        ot.type === 'pipe' ? 'outputTransportLinesPipe' : 'outputTransportLines', {
+          rate: fmt(inverseInfo.rate), n: fmt(ot.linesNeeded, 0),
+          mk: ot.mk, cap: fmt(ot.capacity, 0)
+        })));
+    }
+  }
+
+  /* ================= Boost par bloc (clic sur un bloc) =================
+     Ergonomie type réglage fin par nœud : on clique le bloc, on règle
+     son % à lui, les éclats ne sont payés que pour ce bloc. */
+  var nodeBoostState = null;
+  function closeNodeBoost() {
+    var pop = $('#node-boost-popover');
+    if (pop) pop.hidden = true;
+    nodeBoostState = null;
+  }
+  function openNodeBoost(node, clientX, clientY) {
+    var pop = $('#node-boost-popover');
+    if (!pop || !node || !node.itemId) return;
+    var globalClock = node.isRaw ? options.overclockExtractors : options.overclockMachines;
+    var current = nodeClocks[node.itemId] != null ? nodeClocks[node.itemId] : globalClock;
+    /* Machines à 100 % : base pour l'aperçu en direct du popover. */
+    var baseMachines = (node.machines || 0) * (node.clockPercent || current) / 100;
+    nodeBoostState = { itemId: node.itemId, baseMachines: baseMachines };
+    pop.innerHTML = '';
+    var head = h('div', 'node-boost-head');
+    var titleWrap = h('div');
+    titleWrap.appendChild(h('strong', null, t('nodeBoostTitle') + ' — ' + node.name));
+    titleWrap.appendChild(h('p', 'node-boost-sub',
+      (node.machineName ? node.machineName + ' · ' : '') +
+      t('machinesCount', { n: fmt(node.machinesRounded != null ? node.machinesRounded : Math.ceil(node.machines || 0), 0) }) +
+      ' (' + fmt(node.machines || 0) + ')'));
+    head.appendChild(titleWrap);
+    var closeBtn = h('button', 'icon-btn');
+    closeBtn.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    closeBtn.setAttribute('aria-label', t('close'));
+    closeBtn.addEventListener('click', closeNodeBoost);
+    head.appendChild(closeBtn);
+    pop.appendChild(head);
+    var valueLine = h('div');
+    var valueEl = h('span', 'node-boost-value', fmt(current, 0) + ' %');
+    valueLine.appendChild(valueEl);
+    pop.appendChild(valueLine);
+    var slider = document.createElement('input');
+    slider.type = 'range'; slider.min = '100'; slider.max = '250'; slider.step = '5';
+    slider.value = String(current);
+    slider.setAttribute('aria-label', t('nodeBoostTitle'));
+    pop.appendChild(slider);
+    var presets = h('span', 'oc-presets');
+    [100, 150, 200, 250].forEach(function (v) {
+      var b = h('button', 'oc-preset' + (v === current ? ' is-active' : ''), v + ' %');
+      b.type = 'button';
+      b.addEventListener('click', function () { applyNodeClock(v, true); });
+      presets.appendChild(b);
+    });
+    pop.appendChild(presets);
+    var meta = h('div', 'node-boost-meta');
+    var shardsEl = h('span');
+    var globalEl = h('span', null, t('nodeBoostGlobal', { n: fmt(globalClock, 0) }));
+    meta.appendChild(shardsEl); meta.appendChild(globalEl);
+    pop.appendChild(meta);
+    /* Débit visé : taper ex. 480 sur le minerai pilote toute la chaîne. */
+    var targetWrap = h('div', 'node-target');
+    var targetLab = h('label', 'node-target-label', t('targetRate'));
+    var targetIn = document.createElement('input');
+    targetIn.type = 'number'; targetIn.min = '0'; targetIn.step = 'any';
+    targetIn.value = node.rate > 0 ? String(Math.round(node.rate * 100) / 100) : '';
+    targetLab.appendChild(targetIn);
+    targetWrap.appendChild(targetLab);
+    var targetBtn = h('button', 'btn btn-small', t('applyTargetRate'));
+    targetBtn.type = 'button';
+    function applyTarget() {
+      var v = parseFloat(String(targetIn.value).replace(',', '.'));
+      if (!isFinite(v) || v <= 0) { targetIn.focus(); return; }
+      drivenTarget = { itemId: node.itemId, rate: v };
+      calcMode = 'inverse';
+      depositsSignature = '';
+      closeNodeBoost();
+      syncCalcModeUI(); renderPlans();
+      if (!sharedPlanActive) saveSettings();
+      recalc();
+      var panel = $('#inverse-panel');
+      if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    targetBtn.addEventListener('click', applyTarget);
+    targetIn.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); applyTarget(); }
+    });
+    targetWrap.appendChild(targetBtn);
+    pop.appendChild(targetWrap);
+    var actions = h('div', 'node-boost-actions');
+    var resetBtn = h('button', 'btn btn-small btn-ghost', t('nodeBoostReset'));
+    resetBtn.type = 'button';
+    resetBtn.addEventListener('click', function () {
+      delete nodeClocks[node.itemId];
+      slider.value = String(globalClock);
+      refreshMeta(globalClock);
+      recalc();
+    });
+    actions.appendChild(resetBtn);
+    pop.appendChild(actions);
+    function refreshMeta(v) {
+      valueEl.textContent = fmt(v, 0) + ' %';
+      var machines = baseMachines / (v / 100);
+      var rounded = Math.ceil(machines - 1e-9);
+      var shards = v > 100 ? rounded * Math.ceil((v - 100) / 50 - 1e-9) : 0;
+      shardsEl.textContent = t('machinesCount', { n: fmt(rounded, 0) }) +
+        ' (' + fmt(machines) + ') · ' + t('nodeBoostShards', { n: fmt(shards, 0) });
+      $$('.oc-preset', pop).forEach(function (b) {
+        b.classList.toggle('is-active', parseInt(b.textContent, 10) === v);
+      });
+    }
+    function syncFromResult() {
+      /* Après recalcul, l'aperçu suit le vrai résultat (en mode inversé,
+         booster un extracteur change toute la chaîne). */
+      if (!lastResult || !lastResult.nodes) return;
+      var n = lastResult.nodes.filter(function (x) {
+        return (x.item || x.itemId) === node.itemId;
+      })[0];
+      if (n) {
+        baseMachines = (n.machines || 0) * (n.clockPercent || 100) / 100;
+        refreshMeta(parseFloat(slider.value));
+      }
+    }
+    function applyNodeClock(v, immediate) {
+      v = clampClock(v);
+      nodeClocks[node.itemId] = v;
+      slider.value = String(v);
+      refreshMeta(v);
+      if (immediate) { recalc(); syncFromResult(); }
+      else { recalcSoon(); setTimeout(syncFromResult, 280); }
+    }
+    slider.addEventListener('input', function () { applyNodeClock(slider.value, false); });
+    refreshMeta(current);
+    pop.hidden = false;
+    /* Position près du clic, bornée à l'écran (mobile : feuille du bas en CSS). */
+    var w = pop.offsetWidth || 320, hh = pop.offsetHeight || 240;
+    pop.style.left = Math.max(12, Math.min(clientX + 14, window.innerWidth - w - 12)) + 'px';
+    pop.style.top = Math.max(12, Math.min(clientY + 14, window.innerHeight - hh - 12)) + 'px';
+  }
 
   /* Coût de construction : machines/extracteurs du plan (arrondis au
      supérieur) x coût de construction du jeu, additionnés par matériau.
@@ -689,11 +1084,16 @@
       machineNameOf: machineNameOf,
       positions: diagramPositions,
       onPositionsChange: function (pos) { diagramPositions = pos || {}; },
+      onNodeClick: openNodeBoost,
+      hasNodeBoosts: Object.keys(nodeClocks).length > 0,
+      onResetBoosts: function () { nodeClocks = {}; closeNodeBoost(); recalc(); },
       onShare: shareCurrentPlan,
       toast: toast,
       exportInfo: {
-        plans: plans.filter(function (p) { return p.itemId && p.rate > 0; })
-          .map(function (p) { return { name: itemName(p.itemId), rate: p.rate }; }),
+        plans: (calcMode === 'inverse' && inverseInfo && inverseInfo.ok
+          ? [{ name: itemName(inverseInfo.item), rate: inverseInfo.rate }]
+          : plans.filter(function (p) { return p.itemId && p.rate > 0; })
+              .map(function (p) { return { name: itemName(p.itemId), rate: p.rate }; })),
         totalPowerMW: lastResult ? lastResult.totalPowerMW : null,
         buildCost: buildCostData(),
         buildCostNotes: buildCostNotes(buildCostData())
@@ -702,6 +1102,7 @@
   }
   function recalc() {
     lastResult = runCalculate();
+    renderDeposits();
     renderAltChoices();
     if (currentTab === 'schema') renderDiagram();
     renderDetail();
@@ -710,7 +1111,10 @@
     var wrap = $('#diagram-wrap');
     if (!lastResult) {
       wrap.innerHTML = '';
-      wrap.appendChild(h('p', 'empty-state', ITEMS.length ? t('pickItemHint') : t('noData')));
+      var msg = calcMode === 'inverse' && inverseInfo && !inverseInfo.ok
+        ? t('inverseMissing', { names: inverseInfo.missing.map(function (id) { return itemName(id); }).join(', ') })
+        : (ITEMS.length ? t('pickItemHint') : t('noData'));
+      wrap.appendChild(h('p', 'empty-state', msg));
       return;
     }
     window.Diagram.render(wrap, lastResult, diagramCtx());
@@ -720,7 +1124,10 @@
     var wrap = $('#detail-wrap');
     wrap.innerHTML = '';
     if (!lastResult) {
-      wrap.appendChild(h('p', 'empty-state', ITEMS.length ? t('pickItemHint') : t('noData')));
+      var dmsg = calcMode === 'inverse' && inverseInfo && !inverseInfo.ok
+        ? t('inverseMissing', { names: inverseInfo.missing.map(function (id) { return itemName(id); }).join(', ') })
+        : (ITEMS.length ? t('pickItemHint') : t('noData'));
+      wrap.appendChild(h('p', 'empty-state', dmsg));
       return;
     }
     var g = window.Diagram.normalize(lastResult, diagramCtx());
@@ -793,7 +1200,8 @@
               ? ' (' + fmt(n.machinesRounded, 0) + ')' : '')
             + (n.machineName ? ' × ' + n.machineName : '')
             + (n.clockPercent != null && n.clockPercent > 100
-              ? ' · ⚡' + fmt(n.clockPercent, 0) + ' %' : '')
+              ? ' · ⚡' + fmt(n.clockPercent, 0) + ' %' +
+                (n.clockCustom ? ' (' + t('boostCustom') + ')' : '') : '')
             + (n.powerShards != null && n.powerShards > 0
               ? ' · ◆ ' + fmt(n.powerShards, 0) : '') : '—'));
         tr.appendChild(h('td', null, n.recipeName || '—'));
@@ -1128,13 +1536,20 @@
   /* ================= Partage de plan par lien =================
      Tout le plan tient dans le fragment #plan=... (share.js) :
      rien n'est envoyé au serveur, le lien marche pour les invités. */
+  function currentPlanData() {
+    return { plans: plans, options: options, diagramPositions: diagramPositions,
+             nodeClocks: nodeClocks, calcMode: calcMode, deposits: deposits,
+             drivenTarget: drivenTarget };
+  }
   function shareCurrentPlan() {
     var SHARE = window.SAT_SHARE;
     if (!SHARE) return;
     var encoded = SHARE.encodePlan({
       plans: plans.filter(function (pl) { return pl.itemId && pl.rate > 0; }),
       options: options,
-      diagramPositions: diagramPositions
+      diagramPositions: diagramPositions,
+      nodeClocks: nodeClocks, calcMode: calcMode, deposits: deposits,
+      drivenTarget: drivenTarget
     });
     if (!encoded) { toast(t('pickItemHint')); return; }
     var url = window.location.origin + window.location.pathname + '#plan=' + encoded;
@@ -1169,6 +1584,11 @@
     options.overclockMachines = shared.options.overclockMachines;
     options.recipeChoices = Object.assign({}, shared.options.recipeChoices);
     diagramPositions = Object.assign({}, shared.diagramPositions);
+    nodeClocks = Object.assign({}, shared.nodeClocks || {});
+    calcMode = shared.calcMode === 'inverse' ? 'inverse' : 'normal';
+    deposits = Object.assign({}, shared.deposits || {});
+    drivenTarget = shared.drivenTarget || null;
+    depositsSignature = '';
     sharedAltIds = {};
     Object.keys(options.recipeChoices).forEach(function (k) {
       sharedAltIds[options.recipeChoices[k]] = true;
@@ -1191,7 +1611,7 @@
     if (btn) btn.disabled = true;
     api('/api/plans', {
       method: 'POST',
-      body: { name: name, data: { plans: plans, options: options, diagramPositions: diagramPositions } }
+      body: { name: name, data: currentPlanData() }
     }).then(function () {
       toast(t('planSaved'));
       sharedPlanActive = false;
@@ -1465,7 +1885,7 @@
       saveBtn.disabled = true;
       api('/api/plans', {
         method: 'POST',
-        body: { name: name, data: { plans: plans, options: options, diagramPositions: diagramPositions } }
+        body: { name: name, data: currentPlanData() }
       }).then(function () {
         planName.value = ''; showMsg(t('planSaved')); loadSavedPlans();
       }).catch(function (err) { showMsg(errorText(err), true); })
@@ -1511,6 +1931,15 @@
                   if (v && isFinite(v.x) && isFinite(v.y)) diagramPositions[k] = { x: +v.x, y: +v.y };
                 });
               }
+              /* Boost par bloc, mode et gisements (anciens plans : défauts) */
+              var clean = window.SAT_SHARE ? window.SAT_SHARE.sanitizeSharedPlan(data) : null;
+              nodeClocks = clean ? Object.assign({}, clean.nodeClocks) : {};
+              calcMode = clean && clean.calcMode === 'inverse' ? 'inverse' : 'normal';
+              deposits = clean ? Object.assign({}, clean.deposits) : {};
+              drivenTarget = clean ? (clean.drivenTarget || null) : null;
+              depositsSignature = '';
+              closeNodeBoost();
+              syncCalcModeUI();
               renderPlans(); recalc();
               closeAccount(); switchView('calc'); toast(t('planLoaded'));
             }
@@ -2079,6 +2508,7 @@
   }
   function renderAll() {
     applyStaticI18n();
+    syncCalcModeUI();
     renderPlans();
     recalc();
     renderAlt();
@@ -2088,6 +2518,7 @@
     renderAbout();
     renderDoc('guide'); renderDoc('lore');
     if (reviewsLoaded) renderReviews(false);
+    if (assistantInstance) assistantInstance.refresh();
     if (currentView === 'map') renderMap();
   }
   /* Guide / histoire : sommaire + sections depuis SAT_GUIDE */
@@ -2216,7 +2647,7 @@
     });
     $('#logo').addEventListener('click', function (ev) { ev.preventDefault(); switchView('calc'); });
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') { setDrawer(false); closeAccount(); closeNewsPopup(true); }
+      if (ev.key === 'Escape') { setDrawer(false); closeAccount(); closeNewsPopup(true); closeNodeBoost(); }
     });
 
     /* Langue */
@@ -2227,6 +2658,15 @@
     });
 
     /* Calculateur */
+    $$('.calc-mode-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { setCalcMode(btn.dataset.calcMode, true); });
+    });
+    syncCalcModeUI();
+    document.addEventListener('pointerdown', function (ev) {
+      var pop = $('#node-boost-popover');
+      if (pop && !pop.hidden && !pop.contains(ev.target) &&
+          !(ev.target.closest && ev.target.closest('.diagram-node'))) closeNodeBoost();
+    });
     $('#btn-add-plan').addEventListener('click', function () {
       if (plans.length >= MAX_PLANS) return;
       plans.push({ itemId: plans[0].itemId, rate: 30 });
@@ -2340,6 +2780,38 @@
       else if (discordParam === 'error:config' || discordParam === 'error:migration') toast(t('discordErrConfig'));
       else toast(t('discordErrGeneric'));
     });
+
+    /* Assistant du site (gratuit, données locales uniquement) */
+    if (window.SAT_ASSISTANT) {
+      assistantInstance = window.SAT_ASSISTANT.mount({
+        t: t,
+        lang: function () { return window.I18N.lang; },
+        data: {
+          items: readGlobal('SAT_ITEMS') || [],
+          recipes: readGlobal('SAT_RECIPES') || {},
+          machines: readGlobal('SAT_MACHINES') || {},
+          alt: readGlobal('SAT_ALT') || [],
+          map: readGlobal('SAT_MAP') || {},
+          world: readGlobal('SAT_WORLD') || {},
+          guide: readGlobal('SAT_GUIDE') || {}
+        },
+        onAction: function (a) {
+          if (a.type === 'calculate' && a.itemId) {
+            plans = [{ itemId: a.itemId, rate: a.rate || 10 }];
+            drivenTarget = null; calcMode = 'normal'; depositsSignature = '';
+            syncCalcModeUI(); renderPlans(); recalc(); switchView('calc');
+          } else if (a.type === 'alt') {
+            switchView('alt');
+            var search = $('#alt-search');
+            if (search && a.itemId) { search.value = itemName(a.itemId); renderAlt(); }
+          } else if (a.type === 'account') {
+            openAccount();
+          } else if (a.type === 'view' && a.view) {
+            switchView(a.view);
+          }
+        }
+      });
+    }
 
     /* Ambiance + pied de page */
     $('#btn-ambiance').addEventListener('click', toggleAmbiance);

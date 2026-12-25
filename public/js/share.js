@@ -7,8 +7,14 @@
        p:[[itemId, débit], ...],            // 1 à 8 plans
        r:{ itemId: altRecipeId, ... },      // recettes alternatives choisies
        o:[foreuse, convoyeur, tuyau, pureté(0/1/2), boostExt, boostMach],
-       d:{ itemId:[x, y], ... } }           // blocs déplacés à la main
-   r et d sont omis quand ils sont vides, pour garder le lien court.
+       d:{ itemId:[x, y], ... },            // blocs déplacés à la main
+       b:{ itemId: % },                     // boost par bloc (100-250)
+       m:0|1,                               // mode : 0 normal, 1 inversé
+       g:{ rawId:[nb, pureté(0/1/2)]        // gisements (mode inversé)
+           ou rawId:[0, 0, débit] },        // récolte : débit direct
+       t:[itemId, débit] }                  // débit visé tapé sur un bloc
+   r, d, b, g sont omis quand ils sont vides, m quand il vaut 0.
+   Anciens liens sans b/m/g : mode normal, aucun boost par bloc.
    Ancien format toléré (v0, celui des plans sauvegardés du compte) :
      { plans:[{itemId, rate}], options:{...}, diagramPositions:{...} } */
 (function (global) {
@@ -38,6 +44,7 @@
     if (raw.v != null && raw.v !== 1) return null; /* version inconnue */
 
     var rawPlans = null, rawChoices = null, rawOptions = null, rawPos = null;
+    var rawNodeClocks = null, rawMode = null, rawDeposits = null, rawDriven = null;
     if (Array.isArray(raw.p)) { /* format v1 compact */
       rawPlans = raw.p.map(function (p) {
         return Array.isArray(p) ? { itemId: p[0], rate: p[1] } : null;
@@ -51,11 +58,19 @@
         };
       }
       rawPos = raw.d;
+      rawNodeClocks = raw.b;
+      rawMode = raw.m;
+      rawDeposits = raw.g;
+      rawDriven = raw.t;
     } else if (Array.isArray(raw.plans)) { /* ancien format v0 */
       rawPlans = raw.plans;
       rawOptions = raw.options || {};
       rawChoices = rawOptions.recipeChoices;
       rawPos = raw.diagramPositions;
+      rawNodeClocks = raw.nodeClocks || rawOptions.nodeClocks;
+      rawMode = raw.calcMode != null ? raw.calcMode : rawOptions.calcMode;
+      rawDeposits = raw.deposits || rawOptions.deposits;
+      rawDriven = raw.drivenTarget || rawOptions.drivenTarget;
     } else {
       return null;
     }
@@ -107,7 +122,53 @@
       });
     }
 
-    return { plans: plans, options: options, diagramPositions: diagramPositions };
+    /* Boost par bloc : seuls les % 100-250 sur des ids valides passent. */
+    var nodeClocks = {};
+    if (rawNodeClocks && typeof rawNodeClocks === 'object' && !Array.isArray(rawNodeClocks)) {
+      Object.keys(rawNodeClocks).slice(0, 200).forEach(function (itemId) {
+        var c = parseFloat(rawNodeClocks[itemId]);
+        if (validId(itemId) && isFinite(c) && c >= 100 && c <= 250) nodeClocks[itemId] = c;
+      });
+    }
+    var calcMode = (rawMode === 1 || rawMode === 'inverse') ? 'inverse' : 'normal';
+    /* Gisements du mode inversé. */
+    var deposits = {};
+    if (rawDeposits && typeof rawDeposits === 'object' && !Array.isArray(rawDeposits)) {
+      Object.keys(rawDeposits).slice(0, 50).forEach(function (rawId) {
+        if (!validId(rawId)) return;
+        var v = rawDeposits[rawId];
+        var dep = null;
+        if (Array.isArray(v)) {
+          dep = { count: parseFloat(v[0]), purity: PURITIES[v[1]] || 'normal',
+                  rate: parseFloat(v[2]) };
+        } else if (v && typeof v === 'object') {
+          dep = { count: parseFloat(v.count),
+                  purity: PURITIES.indexOf(v.purity) >= 0 ? v.purity : 'normal',
+                  rate: parseFloat(v.rate) };
+        }
+        if (!dep) return;
+        var clean = { count: 0, purity: dep.purity };
+        if (isFinite(dep.count) && dep.count > 0 && dep.count <= 10000) clean.count = dep.count;
+        if (isFinite(dep.rate) && dep.rate > 0 && dep.rate <= 1000000) clean.rate = dep.rate;
+        if (clean.count > 0 || clean.rate > 0) deposits[rawId] = clean;
+      });
+    }
+
+    /* Débit visé sur un bloc : [itemId, débit] ou {itemId, rate}. */
+    var drivenTarget = null;
+    if (Array.isArray(rawDriven)) {
+      if (validId(rawDriven[0]) && isFinite(parseFloat(rawDriven[1])) &&
+          parseFloat(rawDriven[1]) > 0 && parseFloat(rawDriven[1]) <= 1000000)
+        drivenTarget = { itemId: rawDriven[0], rate: parseFloat(rawDriven[1]) };
+    } else if (rawDriven && typeof rawDriven === 'object') {
+      var dr = parseFloat(rawDriven.rate);
+      if (validId(rawDriven.itemId) && isFinite(dr) && dr > 0 && dr <= 1000000)
+        drivenTarget = { itemId: rawDriven.itemId, rate: dr };
+    }
+    if (drivenTarget) calcMode = 'inverse';
+    return { plans: plans, options: options, diagramPositions: diagramPositions,
+             nodeClocks: nodeClocks, calcMode: calcMode, deposits: deposits,
+             drivenTarget: drivenTarget };
   }
 
   /* ---- base64url UTF-8, sans dépendance ---- */
@@ -149,7 +210,11 @@
     var clean = sanitizeSharedPlan({
       plans: payload && payload.plans,
       options: payload && payload.options,
-      diagramPositions: payload && payload.diagramPositions
+      diagramPositions: payload && payload.diagramPositions,
+      nodeClocks: payload && payload.nodeClocks,
+      calcMode: payload && payload.calcMode,
+      deposits: payload && payload.deposits,
+      drivenTarget: payload && payload.drivenTarget
     });
     if (!clean) return null;
     var compact = {
@@ -161,6 +226,22 @@
     };
     if (Object.keys(clean.options.recipeChoices).length) {
       compact.r = clean.options.recipeChoices;
+    }
+    var boostKeys = Object.keys(clean.nodeClocks);
+    if (boostKeys.length) compact.b = clean.nodeClocks;
+    if (clean.calcMode === 'inverse') {
+      compact.m = 1;
+      if (clean.drivenTarget) compact.t = [clean.drivenTarget.itemId, clean.drivenTarget.rate];
+      var depKeys = Object.keys(clean.deposits);
+      if (depKeys.length) {
+        compact.g = {};
+        depKeys.forEach(function (k) {
+          var d = clean.deposits[k];
+          compact.g[k] = d.rate > 0 && !(d.count > 0)
+            ? [0, 0, d.rate]
+            : [d.count, PURITIES.indexOf(d.purity)];
+        });
+      }
     }
     var posKeys = Object.keys(clean.diagramPositions);
     if (posKeys.length) {

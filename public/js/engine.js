@@ -12,7 +12,10 @@
                  drillMk: 1|2|3 (défaut 2), purity: 'impure'|'normal'|'pure' (défaut 'normal'),
                  beltMk: 1..6 (défaut 5), pipeMk: 1|2 (défaut 2),
                  overclockExtractors: % (défaut 100, max 250),
-                 overclockMachines: % (défaut 100, max 250) }
+                 overclockMachines: % (défaut 100, max 250),
+                 nodeClocks: {itemId: %}  // boost PAR BLOC : surcharge le
+                                            // boost global pour ce seul nœud
+                                            // (100 à 250 %) }
    Retour : { nodes: [{item, rate, machines, machinesRounded, machine, powerMW,
                        isRaw, isFinal, surplus, clockPercent, shardsPerMachine,
                        powerShards}],
@@ -35,7 +38,9 @@
      puits 60/min avec part du pressuriseur répartie (150 MW / 240 m3/min = 37,5 MW
      par extracteur, approximation assumée). Récolte (feuilles, bois, mycélium,
      protéine alien, limace) : 0 machine, 0 MW.
-   - beltMk/pipeMk servent aux avertissements de capacité (pas au calcul des débits). */
+   - beltMk/pipeMk : avertissements de capacité en mode normal ; en mode
+     inversé, plafond par gisement (un extracteur sort sur un seul tapis
+     ou tuyau : un Mk.3 pur boosté ne peut pas dépasser le tapis choisi). */
 (function (global) {
   'use strict';
   var BELT_CAPACITY = { 1: 60, 2: 120, 3: 270, 4: 480, 5: 780, 6: 1200 };
@@ -60,6 +65,27 @@
     return idx;
   }
 
+  /* Extraction d'une matière première : machine, débit/min par machine à
+     100 % (pureté incluse), puissance. Récolte manuelle : machine null. */
+  function extraction(itemId, drill, purity) {
+    if (MINED[itemId]) return { machine: drill.machine, ratePerMachine: drill.rate * purity, powerMW: drill.powerMW };
+    if (itemId === 'water') return { machine: 'water-extractor', ratePerMachine: 120, powerMW: 20 };
+    if (itemId === 'crude-oil') return { machine: 'oil-extractor', ratePerMachine: drill.rate * purity, powerMW: 40 };
+    if (itemId === 'nitrogen-gas') return { machine: 'resource-well-extractor', ratePerMachine: 60 * purity, powerMW: 37.5 };
+    return { machine: null, ratePerMachine: 0, powerMW: 0 }; // récolte manuelle
+  }
+  /* Info d'extraction pour l'interface (mode inversé : gisements).
+     harvested = pas de machine (bois, feuilles…) : débit direct. */
+  function extractionInfo(itemId, drillMk, purityName) {
+    var drill = DRILL[drillMk || 2];
+    if (!drill) throw new Error('drillMk invalide: ' + drillMk);
+    var purity = PURITY[purityName || 'normal'];
+    if (!purity) throw new Error('purity invalide: ' + purityName);
+    var ext = extraction(itemId, drill, purity);
+    return { machine: ext.machine, ratePerMachine: ext.ratePerMachine,
+             powerMW: ext.powerMW, harvested: !ext.machine };
+  }
+
   function calculate(plans, options) {
     options = options || {};
     if (!Array.isArray(plans) || plans.length === 0) throw new Error('plans: tableau non vide requis');
@@ -80,8 +106,32 @@
     }
     var clockExtractors = parseClock(options.overclockExtractors, 'overclockExtractors');
     var clockMachines = parseClock(options.overclockMachines, 'overclockMachines');
-    var factorExtractors = clockExtractors / 100;
-    var factorMachines = clockMachines / 100;
+    /* Boost par bloc : {itemId: %} surcharge le boost global du nœud.
+       Seuls les blocs réglés individuellement paient des éclats en plus ;
+       les autres gardent le réglage global (100 % par défaut). */
+    var nodeClocks = {};
+    if (options.nodeClocks && typeof options.nodeClocks === 'object') {
+      Object.keys(options.nodeClocks).forEach(function (id) {
+        var c = parseFloat(options.nodeClocks[id]);
+        if (!isFinite(c) || c < 100 || c > 250)
+          throw new Error('nodeClocks[' + id + '] invalide: ' + options.nodeClocks[id] + ' (100 à 250 %)');
+        nodeClocks[id] = c;
+      });
+    }
+    /* Pureté par matière (mode inversé : chaque gisement a la sienne) :
+       surcharge la pureté globale pour le nombre d'extracteurs. */
+    var rawPurities = {};
+    if (options.rawPurities && typeof options.rawPurities === 'object') {
+      Object.keys(options.rawPurities).forEach(function (id) {
+        if (!PURITY[options.rawPurities[id]])
+          throw new Error('rawPurities[' + id + '] invalide: ' + options.rawPurities[id]);
+        rawPurities[id] = PURITY[options.rawPurities[id]];
+      });
+    }
+    function clockFor(itemId, raw) {
+      if (nodeClocks[itemId] != null) return nodeClocks[itemId];
+      return raw ? clockExtractors : clockMachines;
+    }
 
     function recipeFor(itemId) {
       var altId = altChoices[itemId];
@@ -110,7 +160,7 @@
         nodes[itemId] = { item: itemId, rate: 0, machines: 0, machinesRounded: 0,
           machine: null, powerMW: 0, isRaw: isRaw(itemId),
           isFinal: !!finalItems[itemId], surplus: 0, _unitPower: 0,
-          clockPercent: 100, shardsPerMachine: 0, powerShards: 0 };
+          clockPercent: 100, clockCustom: false, shardsPerMachine: 0, powerShards: 0 };
       }
       return nodes[itemId];
     }
@@ -140,14 +190,17 @@
       var node = nodeFor(itemId);
       node.rate += rate;
       if (node.isRaw) {
-        var ext = extraction(itemId, drill, purity);
+        var ext = extraction(itemId, drill, rawPurities[itemId] != null ? rawPurities[itemId] : purity);
         node.machine = ext.machine;
         if (ext.machine && ext.ratePerMachine) {
-          node.clockPercent = clockExtractors;
-          node.machines += rate / (ext.ratePerMachine * factorExtractors);
-          node._unitPower = ext.powerMW * Math.pow(factorExtractors, POWER_EXPONENT);
+          var rawClock = clockFor(itemId, true);
+          node.clockPercent = rawClock;
+          node.clockCustom = nodeClocks[itemId] != null;
+          node.machines += rate / (ext.ratePerMachine * rawClock / 100);
+          node._unitPower = ext.powerMW * Math.pow(rawClock / 100, POWER_EXPONENT);
         } else { /* récolte manuelle : pas de machine, pas de boost */
           node.clockPercent = 100;
+          node.clockCustom = false;
           node._unitPower = 0;
         }
         continue;
@@ -155,33 +208,28 @@
       var rec = recipeFor(itemId);
       var outPerCycle = rec.outputs[itemId];
       if (!outPerCycle) throw new Error('la recette de ' + itemId + ' ne le produit pas');
-      var machines = rate / (outPerCycle * 60 / rec.time * factorMachines);
+      var nodeClock = clockFor(itemId, false);
+      var factorNode = nodeClock / 100;
+      var machines = rate / (outPerCycle * 60 / rec.time * factorNode);
       node.machine = rec.machine;
-      node.clockPercent = clockMachines;
+      node.clockPercent = nodeClock;
+      node.clockCustom = nodeClocks[itemId] != null;
       node.machines += machines;
-      node._unitPower = rec.powerMW * Math.pow(factorMachines, POWER_EXPONENT);
+      node._unitPower = rec.powerMW * Math.pow(factorNode, POWER_EXPONENT);
       // crédit des sous-produits AVANT d'empiler les intrants (boucles eau, etc.)
       // (machines est déjà le nombre à la cadence choisie : débit réel =
       // machines x débit unitaire 100 % x facteur de cadence)
       Object.keys(rec.outputs).forEach(function (outId) {
         if (outId === itemId) return;
-        var produced = machines * factorMachines * rec.outputs[outId] * 60 / rec.time;
+        var produced = machines * factorNode * rec.outputs[outId] * 60 / rec.time;
         stock[outId] = (stock[outId] || 0) + produced;
         nodeFor(outId); // le nœud existe même si tout part en surplus
       });
       var inputs = Object.keys(rec.inputs);
       for (var j = inputs.length - 1; j >= 0; j--) {
         var inId = inputs[j];
-        stack.push([inId, machines * factorMachines * rec.inputs[inId] * 60 / rec.time, itemId]);
+        stack.push([inId, machines * factorNode * rec.inputs[inId] * 60 / rec.time, itemId]);
       }
-    }
-
-    function extraction(itemId, drill, purity) {
-      if (MINED[itemId]) return { machine: drill.machine, ratePerMachine: drill.rate * purity, powerMW: drill.powerMW };
-      if (itemId === 'water') return { machine: 'water-extractor', ratePerMachine: 120, powerMW: 20 };
-      if (itemId === 'crude-oil') return { machine: 'oil-extractor', ratePerMachine: drill.rate * purity, powerMW: 40 };
-      if (itemId === 'nitrogen-gas') return { machine: 'resource-well-extractor', ratePerMachine: 60 * purity, powerMW: 37.5 };
-      return { machine: null, ratePerMachine: 0, powerMW: 0 }; // récolte manuelle
     }
 
     var nodeList = Object.keys(nodes).map(function (id) {
@@ -220,11 +268,211 @@
     });
     return { nodes: nodeList, edges: edgeList, totalPowerMW: totalPowerMW,
              totalPowerShards: totalPowerShards,
-             overclock: { extractors: clockExtractors, machines: clockMachines },
+             overclock: { extractors: clockExtractors, machines: clockMachines,
+                          nodeClocks: nodeClocks },
              rawInputs: rawInputs, warnings: warnings };
   }
 
-  global.SAT_ENGINE = { calculate: calculate, BELT_CAPACITY: BELT_CAPACITY, PIPE_CAPACITY: PIPE_CAPACITY,
+  /* ===== Mode inversé : des gisements vers le produit fini =====
+     calculateInverse(itemId, deposits, options)
+       deposits : { rawId: { count: nb de gisements/extracteurs,
+                             purity: 'impure'|'normal'|'pure',
+                             rate: débit direct /min (récolte manuelle) } }
+       options  : mêmes options que calculate() (foreuse, recettes
+                  alternatives, boosts global et par bloc…).
+     Principe : on calcule la chaîne pour 1/min de produit, ce qui donne
+     le besoin en chaque matière première (ratios, sous-produits compensés
+     compris). Le débit max = min(apport / ratio) sur toutes les matières ;
+     la matière qui donne ce minimum est le facteur limitant. Booster un
+     extracteur (global ou par bloc) augmente son apport, donc le max ;
+     booster une machine de production ne change que son nombre.
+     Retour si un gisement manque : { ok:false, missing:[rawId…],
+       requiredRaw:[…], ratios:{rawId: besoin pour 1/min} } — aucun
+       résultat inventé. Sinon { ok:true, item, rate (max/min), limiting,
+       limitingAll:[…], supplies:{rawId:{supply, used, count, purity,
+       perDeposit}}, result: calculate(...) au débit max }. */
+  function calculateInverse(itemId, deposits, options) {
+    options = options || {};
+    deposits = deposits || {};
+    var drill = DRILL[options.drillMk || 2];
+    if (!drill) throw new Error('drillMk invalide: ' + options.drillMk);
+    /* Plafond transport : les réglages simples existants (convoyeur /
+       tuyau choisis, suivi de progression) ne changent pas ; ils servent
+       juste de plafond par gisement en mode inversé. */
+    var beltMk = options.beltMk || 5, pipeMk = options.pipeMk || 2;
+    var beltCap = BELT_CAPACITY[beltMk], pipeCap = PIPE_CAPACITY[pipeMk];
+    if (!beltCap) throw new Error('beltMk invalide: ' + options.beltMk);
+    if (!pipeCap) throw new Error('pipeMk invalide: ' + options.pipeMk);
+    var items = itemIndex();
+    var rawPurities = {};
+    Object.keys(deposits).forEach(function (id) {
+      if (deposits[id] && deposits[id].purity) rawPurities[id] = deposits[id].purity;
+    });
+    var calcOptions = Object.assign({}, options, { rawPurities: rawPurities });
+    var probe = calculate([{ item: itemId, rate: 1 }], calcOptions);
+    var ratios = probe.rawInputs || {};
+    var requiredRaw = Object.keys(ratios).filter(function (id) { return ratios[id] > EPS; });
+    var supplies = {}, missing = [];
+    requiredRaw.forEach(function (rawId) {
+      var dep = deposits[rawId] || {};
+      var purityName = dep.purity || options.purity || 'normal';
+      var purity = PURITY[purityName];
+      if (!purity) throw new Error('purity invalide: ' + purityName);
+      var ext = extraction(rawId, drill, purity);
+      var supply = 0, perDeposit = 0, perDepositUncapped = 0, count = parseFloat(dep.count);
+      var fluid = !!(items[rawId] && items[rawId].fluid) ||
+        rawId === 'water' || rawId === 'crude-oil' || rawId === 'nitrogen-gas';
+      var transportCapacity = fluid ? pipeCap : beltCap;
+      var transportMk = fluid ? pipeMk : beltMk;
+      var transportType = fluid ? 'pipe' : 'belt';
+      if (ext.machine && ext.ratePerMachine) {
+        var clock = (options.nodeClocks && options.nodeClocks[rawId] != null)
+          ? parseFloat(options.nodeClocks[rawId])
+          : (options.overclockExtractors != null ? parseFloat(options.overclockExtractors) : 100);
+        if (!isFinite(clock) || clock < 100 || clock > 250)
+          throw new Error('boost extracteur invalide pour ' + rawId + ': ' + clock);
+        perDepositUncapped = ext.ratePerMachine * clock / 100;
+        /* Un extracteur = un tapis (ou un tuyau) de sortie : le convoyeur
+           choisi plafonne chaque gisement, boost compris. */
+        perDeposit = Math.min(perDepositUncapped, transportCapacity);
+        if (isFinite(count) && count > 0) supply = count * perDeposit;
+      } else {
+        /* Récolte manuelle : pas de gisement, l'apport est un débit direct. */
+        var direct = parseFloat(dep.rate);
+        if (isFinite(direct) && direct > 0) supply = direct;
+        count = 0;
+      }
+      supplies[rawId] = { supply: supply, used: 0, count: isFinite(count) ? count : 0,
+                          purity: purityName, perDeposit: perDeposit,
+                          perDepositUncapped: perDepositUncapped,
+                          transportCapacity: transportCapacity,
+                          transportMk: transportMk, transportType: transportType,
+                          transportCapped: perDepositUncapped > transportCapacity + EPS,
+                          harvested: !ext.machine };
+      if (!(supply > EPS)) missing.push(rawId);
+    });
+    if (missing.length) {
+      return { ok: false, item: itemId, missing: missing,
+               requiredRaw: requiredRaw, ratios: ratios, supplies: supplies };
+    }
+    var rate = Infinity, limitingAll = [];
+    requiredRaw.forEach(function (rawId) {
+      var max = supplies[rawId].supply / ratios[rawId];
+      if (max < rate - 1e-9) { rate = max; limitingAll = [rawId]; }
+      else if (Math.abs(max - rate) <= 1e-9) limitingAll.push(rawId);
+    });
+    if (!isFinite(rate) || rate <= 0) {
+      return { ok: false, item: itemId, missing: requiredRaw.slice(),
+               requiredRaw: requiredRaw, ratios: ratios, supplies: supplies };
+    }
+    var result = calculate([{ item: itemId, rate: rate }], calcOptions);
+    requiredRaw.forEach(function (rawId) {
+      supplies[rawId].used = (result.rawInputs || {})[rawId] || 0;
+    });
+    /* Extracteur plafonné par le tapis : la machine tourne quand même à
+       sa cadence (le tapis refoule), donc nombre de machines et puissance
+       comptent l'extracteur entier, pas la fraction débit/plafond. */
+    result.nodes.forEach(function (n) {
+      var sup = supplies[n.item];
+      if (!sup || !sup.transportCapped || !(sup.perDeposit > 0)) return;
+      var ratio = sup.perDepositUncapped / sup.perDeposit;
+      result.totalPowerMW += n.powerMW * (ratio - 1);
+      n.machines *= ratio;
+      n.powerMW *= ratio;
+      n.machinesRounded = Math.ceil(n.machines - 1e-9);
+      n.powerShards = n.machinesRounded * (n.shardsPerMachine || 0);
+    });
+    result.totalPowerShards = result.nodes.reduce(function (sum, n) {
+      return sum + (n.powerShards || 0);
+    }, 0);
+    /* Le tapis limite-t-il vraiment ? Oui si une matière limitante est
+       plafonnée par son convoyeur/tuyau : sans ce plafond, le max serait
+       plus haut. On le signale explicitement à l'interface. */
+    var transportLimits = limitingAll.filter(function (rawId) {
+      return supplies[rawId].transportCapped;
+    }).map(function (rawId) {
+      var sup = supplies[rawId];
+      return { rawId: rawId, type: sup.transportType, mk: sup.transportMk,
+               capacity: sup.transportCapacity,
+               perDepositUncapped: sup.perDepositUncapped };
+    });
+    /* Sortie finale : pas de plafond dur (on peut répartir sur plusieurs
+       tapis), mais on indique combien de tapis/tuyaux il faudra. */
+    var outFluid = !!(items[itemId] && items[itemId].fluid);
+    var outCap = outFluid ? pipeCap : beltCap;
+    var outputTransport = { type: outFluid ? 'pipe' : 'belt',
+      mk: outFluid ? pipeMk : beltMk, capacity: outCap,
+      linesNeeded: Math.max(1, Math.ceil(rate / outCap - 1e-9)) };
+    return { ok: true, item: itemId, rate: rate, limiting: limitingAll[0],
+             limitingAll: limitingAll, requiredRaw: requiredRaw,
+             ratios: ratios, supplies: supplies, result: result,
+             transportLimited: transportLimits.length > 0,
+             transportLimits: transportLimits,
+             outputTransport: outputTransport };
+  }
+
+
+  /* ===== Débit visé sur un bloc : piloter la chaîne depuis un nœud =====
+     calculateFromNode(itemId, targetItemId, targetRate, options)
+     Ex. produit final plaque de fer, cible minerai de fer à 480/min :
+     on sonde la chaîne pour 1/min de produit, le ratio du bloc cible
+     donne le débit final exact, puis calculate() au débit déduit.
+     Même moteur que le mode inversé ; le débit tapé est respecté tel
+     quel (si un seul tapis ne suffit pas, on indique combien de lignes
+     prévoir au lieu de plafonner en silence). */
+  function calculateFromNode(itemId, targetItemId, targetRate, options) {
+    options = options || {};
+    targetRate = parseFloat(targetRate);
+    if (!isFinite(targetRate) || targetRate <= 0 || targetRate > 1000000)
+      throw new Error('débit visé invalide: ' + targetRate);
+    var beltMk = options.beltMk || 5, pipeMk = options.pipeMk || 2;
+    var beltCap = BELT_CAPACITY[beltMk], pipeCap = PIPE_CAPACITY[pipeMk];
+    if (!beltCap) throw new Error('beltMk invalide: ' + options.beltMk);
+    if (!pipeCap) throw new Error('pipeMk invalide: ' + options.pipeMk);
+    var items = itemIndex();
+    var probe = calculate([{ item: itemId, rate: 1 }], options);
+    var ratio = 0;
+    if (targetItemId === itemId) ratio = 1;
+    else if (probe.rawInputs && probe.rawInputs[targetItemId] > EPS) ratio = probe.rawInputs[targetItemId];
+    else {
+      var node = null;
+      probe.nodes.forEach(function (n) { if (n.item === targetItemId) node = n; });
+      if (node && node.rate > EPS) ratio = node.rate;
+    }
+    if (!(ratio > EPS)) {
+      return { ok: false, item: itemId, driven: true, targetItem: targetItemId,
+               targetRate: targetRate, missing: [targetItemId],
+               requiredRaw: Object.keys(probe.rawInputs || {}) };
+    }
+    var rate = targetRate / ratio;
+    var result = calculate([{ item: itemId, rate: rate }], options);
+    var requiredRaw = Object.keys(result.rawInputs || {}).filter(function (id) {
+      return result.rawInputs[id] > EPS;
+    });
+    var supplies = {};
+    requiredRaw.forEach(function (rawId) {
+      supplies[rawId] = { supply: result.rawInputs[rawId], used: result.rawInputs[rawId],
+                          harvested: false, perDeposit: 0 };
+    });
+    function transportFor(id, r) {
+      var fluid = !!(items[id] && items[id].fluid);
+      var cap = fluid ? pipeCap : beltCap;
+      return { type: fluid ? 'pipe' : 'belt', mk: fluid ? pipeMk : beltMk,
+               capacity: cap, linesNeeded: Math.max(1, Math.ceil(r / cap - 1e-9)) };
+    }
+    return { ok: true, item: itemId, rate: rate, driven: true,
+             targetItem: targetItemId, targetRate: targetRate, ratio: ratio,
+             limiting: targetItemId, limitingAll: [targetItemId],
+             requiredRaw: requiredRaw, supplies: supplies, result: result,
+             transportLimited: false, transportLimits: [],
+             targetTransport: transportFor(targetItemId, targetRate),
+             outputTransport: transportFor(itemId, rate) };
+  }
+
+  global.SAT_ENGINE = { calculate: calculate, calculateInverse: calculateInverse,
+    calculateFromNode: calculateFromNode,
+    extractionInfo: extractionInfo,
+    BELT_CAPACITY: BELT_CAPACITY, PIPE_CAPACITY: PIPE_CAPACITY,
     POWER_EXPONENT: POWER_EXPONENT };
   if (typeof module !== 'undefined') module.exports = global.SAT_ENGINE;
 })(typeof window !== 'undefined' ? window : globalThis);

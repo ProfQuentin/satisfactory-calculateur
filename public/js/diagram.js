@@ -83,7 +83,7 @@
         rate: num(rn.rate != null ? rn.rate : rn.outputRate != null ? rn.outputRate : rn.amount),
         machines: num(rn.machines != null ? rn.machines : rn.machineCount != null ? rn.machineCount : rn.count),
         machinesRounded: num(rn.machinesRounded),
-        clockPercent: num(rn.clockPercent),
+        clockPercent: num(rn.clockPercent), clockCustom: rn.clockCustom === true,
         powerShards: num(rn.powerShards),
         surplus: num(rn.surplus),
         machineName: rn.machineName || (ctx.machineNameOf ? ctx.machineNameOf(rn.machine || rn.machineId) : rn.machine || rn.machineId) || '',
@@ -297,7 +297,11 @@
     '.diagram-node-sub { fill: rgba(255,255,255,.88); font-size: 12px; }',
     '.diagram-node-power { fill: #ffe9a8; font-size: 11.5px; font-weight: 600; }',
     '.diagram-initials-bg { fill: rgba(255,255,255,.9); }',
-    '.diagram-initials { fill: #173f73; font-size: 13px; font-weight: 800; }'
+    '.diagram-initials { fill: #173f73; font-size: 13px; font-weight: 800; }',
+    '.diagram-clock-badge rect { fill: rgba(255,233,168,.22); stroke: #ffe9a8; stroke-width: 1.2; }',
+    '.diagram-clock-badge text { fill: #ffe9a8; font-size: 11px; font-weight: 800; }',
+    '.diagram-clock-badge.is-custom rect { fill: #fa9549; stroke: #fa9549; }',
+    '.diagram-clock-badge.is-custom text { fill: #173f73; }'
   ].join('\n');
   /* Construit le SVG blueprint complet (chaîne). o = { worldInner, bounds,
      titleLines, subtitle, planLabel, dateLabel, costTitle, costItems
@@ -447,6 +451,9 @@
   }
 
   function render(container, result, ctx) {
+    /* Plein écran : le panneau boost, le toast et le message paysage vivent
+       dans le conteneur, ils doivent survivre au re-rendu. */
+    var restorePreserved = window.FullscreenView ? window.FullscreenView.preserve(container) : null;
     container.innerHTML = '';
     var g = normalize(result, ctx);
     if (!g.nodes.length) {
@@ -454,6 +461,7 @@
       p.className = 'empty-state';
       p.textContent = ctx.t('pickItemHint');
       container.appendChild(p);
+      if (restorePreserved) restorePreserved();
       return null;
     }
     var size = layout(g);
@@ -497,6 +505,13 @@
       redrawEdges(); notifyPositions(); fit();
     });
     btns.appendChild(resetBtn);
+    if (ctx && ctx.hasNodeBoosts && typeof ctx.onResetBoosts === 'function') {
+      var resetBoostsBtn = document.createElement('button');
+      resetBoostsBtn.className = 'btn btn-small btn-ghost';
+      resetBoostsBtn.textContent = ctx.t('resetAllBoosts');
+      resetBoostsBtn.addEventListener('click', function () { ctx.onResetBoosts(); });
+      btns.appendChild(resetBoostsBtn);
+    }
     var exportBtn = document.createElement('button');
     exportBtn.className = 'btn btn-small';
     exportBtn.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4.5 17.5 10 12l3.5 3.5L17 12l2.5 2.5"/></svg>';
@@ -510,6 +525,34 @@
       var shareLabel = document.createElement('span'); shareLabel.textContent = ctx.t('sharePlan'); shareBtn.appendChild(shareLabel);
       shareBtn.addEventListener('click', function () { ctx.onShare(); });
       btns.appendChild(shareBtn);
+    }
+    if (window.FullscreenView) {
+      var fsBtn = document.createElement('button');
+      fsBtn.className = 'btn btn-small btn-ghost';
+      var fsIcon = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+      var fsIconExit = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+      var fsLabel = document.createElement('span');
+      function syncFsBtn() {
+        var on = window.FullscreenView.isActive(container);
+        fsBtn.innerHTML = on ? fsIconExit : fsIcon;
+        fsLabel.textContent = ctx.t(on ? 'exitFullscreen' : 'fullscreen');
+        fsBtn.appendChild(fsLabel);
+        fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      syncFsBtn();
+      fsBtn.addEventListener('click', function () {
+        window.FullscreenView.toggle(container, {
+          rotateText: ctx.t('rotatePhone'),
+          onChange: function () {
+            if (fsBtn.isConnected) syncFsBtn();
+            /* Laisser le navigateur appliquer la nouvelle taille, puis ajuster. */
+            requestAnimationFrame(function () { fit(); });
+            setTimeout(fit, 180);
+          },
+          onResize: function () { fit(); }
+        });
+      });
+      btns.appendChild(fsBtn);
     }
     toolbar.appendChild(btns);
     container.appendChild(toolbar);
@@ -636,7 +679,7 @@
     /* --- Boîtes --- */
     var nodeLayer = el('g', { 'class': 'diagram-nodes' }, world);
     g.nodes.forEach(function (n) {
-      var cls = 'diagram-node' + (n.isFinal ? ' is-final' : '') + (n.isRaw ? ' is-raw' : '');
+      var cls = 'diagram-node' + (n.isFinal ? ' is-final' : '') + (n.isRaw ? ' is-raw' : '') + (n.clockCustom ? ' is-boost-custom' : '');
       var grp = el('g', { 'class': cls, 'data-key': n.key, transform: 'translate(' + n.x + ',' + n.y + ')' }, nodeLayer);
       n.el = grp;
       var title = el('title', null, grp);
@@ -658,8 +701,7 @@
       var sub = [];
       if (n.rate != null) sub.push(ctx.fmt(n.rate) + ' ' + ctx.t('perMin'));
       if (n.machines != null && n.machines > 0) sub.push('× ' + ctx.fmt(n.machines));
-      if (n.clockPercent != null && n.clockPercent > 100) sub.push('⚡' + ctx.fmt(n.clockPercent, 0) + ' %');
-      else if (n.isRaw) sub.push(ctx.t('rawMaterial'));
+      if (n.isRaw) sub.push(ctx.t('rawMaterial'));
       else if (n.isFinal) sub.push(ctx.t('finalProduct'));
       var subStr = sub.join(' · ');
       var subEl = txt(grp, TEXT_X, subY, subStr, 'diagram-node-sub');
@@ -672,6 +714,15 @@
         var footStr = foot.join(' · ');
         var footEl = txt(grp, TEXT_X, subY + 17, footStr, 'diagram-node-power');
         footEl.setAttribute('font-size', fitSize(footStr, 11.5, '600'));
+      }
+      /* Badge boost en haut à droite du bloc (visible aussi en export PNG).
+         Plein orange = réglage propre au bloc ; contour = réglage global. */
+      if (n.clockPercent != null && n.clockPercent > 100) {
+        var badgeText = '⚡ ' + ctx.fmt(n.clockPercent, 0) + ' %';
+        var bw = Math.max(52, textWidth(badgeText, '800 11px system-ui, sans-serif') + 16);
+        var badge = el('g', { 'class': 'diagram-clock-badge' + (n.clockCustom ? ' is-custom' : '') }, grp);
+        el('rect', { x: BOX_W - bw - 7, y: 7, width: bw, height: 20, rx: 10 }, badge);
+        txt(badge, BOX_W - bw / 2 - 7, 21, badgeText, '', 'middle');
       }
     });
 
@@ -786,14 +837,21 @@
         }
         pinchDist = dist; last = null;
       } else if (nodeDrag && ev.pointerId === nodeDrag.id) {
-        var dx = (ev.clientX - nodeDrag.startX) / view.k;
-        var dy = (ev.clientY - nodeDrag.startY) / view.k;
-        if (Math.abs(ev.clientX - nodeDrag.startX) + Math.abs(ev.clientY - nodeDrag.startY) > 2) nodeDrag.moved = true;
-        nodeDrag.node.x = nodeDrag.origX + dx;
-        nodeDrag.node.y = nodeDrag.origY + dy;
-        nodeDrag.node.custom = true;
-        nodeDrag.node.el.setAttribute('transform', 'translate(' + nodeDrag.node.x + ',' + nodeDrag.node.y + ')');
-        queueRedraw();
+        /* Clic sans déplacement = panneau boost ; glisser = déplacer.
+           Le bloc ne bouge pas avant le seuil, pour qu'un clic un peu
+           tremblé ne décale pas le schéma. */
+        if (!nodeDrag.moved &&
+            Math.hypot(ev.clientX - nodeDrag.startX, ev.clientY - nodeDrag.startY) > 6)
+          nodeDrag.moved = true;
+        if (nodeDrag.moved) {
+          var dx = (ev.clientX - nodeDrag.startX) / view.k;
+          var dy = (ev.clientY - nodeDrag.startY) / view.k;
+          nodeDrag.node.x = nodeDrag.origX + dx;
+          nodeDrag.node.y = nodeDrag.origY + dy;
+          nodeDrag.node.custom = true;
+          nodeDrag.node.el.setAttribute('transform', 'translate(' + nodeDrag.node.x + ',' + nodeDrag.node.y + ')');
+          queueRedraw();
+        }
       } else if (last) {
         view.x += ev.clientX - last.x; view.y += ev.clientY - last.y;
         last = { x: ev.clientX, y: ev.clientY }; apply();
@@ -802,9 +860,22 @@
     function endPointer(ev) {
       delete pointers[ev.pointerId];
       if (nodeDrag && ev.pointerId === nodeDrag.id) {
-        nodeDrag.node.el.classList.remove('is-dragging');
+        var drag = nodeDrag;
+        drag.node.el.classList.remove('is-dragging');
         redrawEdges();
-        if (nodeDrag.moved) notifyPositions();
+        if (drag.moved) notifyPositions();
+        else if (ev.type === 'pointerup' && ctx && typeof ctx.onNodeClick === 'function' &&
+                 drag.node.machines != null && drag.node.machines > 0) {
+          /* Tap / clic sur un bloc machine ou extracteur : boost du bloc.
+             (Récolte manuelle sans machine : rien à booster.) */
+          ctx.onNodeClick({
+            itemId: drag.node.itemId, key: drag.node.key, name: drag.node.name,
+            machines: drag.node.machines, machinesRounded: drag.node.machinesRounded,
+            clockPercent: drag.node.clockPercent, clockCustom: drag.node.clockCustom,
+            powerShards: drag.node.powerShards, isRaw: drag.node.isRaw,
+            machineName: drag.node.machineName
+          }, ev.clientX, ev.clientY);
+        }
         nodeDrag = null;
       }
       if (!Object.keys(pointers).length) { last = null; pinchDist = 0; viewport.classList.remove('is-panning'); }
@@ -942,7 +1013,11 @@
       return Promise.resolve();
     }
 
-    requestAnimationFrame(initial);
+    if (restorePreserved) restorePreserved();
+    /* En plein écran, le schéma occupe tout l'écran : ajusté, pas ancré à gauche. */
+    if (window.FullscreenView && window.FullscreenView.isActive(container))
+      requestAnimationFrame(fit);
+    else requestAnimationFrame(initial);
     return { fit: fit, graph: g };
   }
   function drawInitials(grp, name) {

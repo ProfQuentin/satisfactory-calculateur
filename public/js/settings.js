@@ -59,7 +59,7 @@
   function sanitizeSettings(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     var has = ['minerMk', 'beltMk', 'pipeMk', 'purity',
-      'overclockExtractors', 'overclockMachines', 'followProgress']
+      'overclockExtractors', 'overclockMachines', 'followProgress', 'calcMode']
       .some(function (k) { return raw[k] != null; });
     if (!has) return null;
     return {
@@ -71,7 +71,10 @@
       overclockMachines: clampClock(raw.overclockMachines),
       /* Suivi de progression actif par défaut ; seul un false explicite
          (modification manuelle) le désactive. */
-      followProgress: raw.followProgress !== false
+      followProgress: raw.followProgress !== false,
+      /* Mode du calculateur : 'normal' (débit voulu) ou 'inverse'
+         (gisements de départ -> production maximale). */
+      calcMode: raw.calcMode === 'inverse' ? 'inverse' : 'normal'
     };
   }
 
