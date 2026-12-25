@@ -356,6 +356,10 @@
   }
   function errorText(err) {
     var code = String((err && err.code) || '').toUpperCase();
+    if (code === 'REVIEW_LINK') return t('errReviewLink');
+    if (code === 'REVIEW_SPAM') return t('errReviewSpam');
+    if (code === 'REVIEW_TOO_LONG') return t('errReviewTooLong');
+    if (code === 'REVIEWS_NOT_READY') return t('reviewsSoon');
     if (/CREDENTIAL|PASSWORD|PIN.*(WRONG|INCORRECT)|WRONG/.test(code)) return t('errBadCredentials');
     if (/EXIST|TAKEN|CONFLICT/.test(code)) return t('errUserExists');
     if (/INVALID_PIN|PIN_FORMAT|PIN_LENGTH/.test(code)) return t('errInvalidPin');
@@ -1430,7 +1434,7 @@
     var logoutBtn = h('button', 'btn btn-ghost', t('logout'));
     logoutBtn.addEventListener('click', function () {
       api('/api/logout', { method: 'POST', body: {} }).catch(function () { /* session déjà fermée */ })
-        .then(function () { user = null; updateAccountBtn(); renderAccount(); });
+        .then(function () { user = null; reviewDraftRating = 0; updateAccountBtn(); renderAccount(); renderReviewsIfActive(); });
     });
     body.appendChild(logoutBtn);
     if (user.discord) {
@@ -1562,6 +1566,8 @@
   }
   function afterLogin() {
     updateAccountBtn();
+    reviewDraftRating = 0;
+    renderReviewsIfActive();
     return api('/api/state').then(function (data) {
       var s = data && data.state ? data.state : data;
       var achCount = Array.isArray(s && s.achievements) ? s.achievements.length
@@ -1829,8 +1835,204 @@
     setTimeout(finish, 2150);
   }
 
+
+  /* ================= Avis des joueurs ================= */
+  var reviewsData = null, reviewsLoaded = false, reviewDraftRating = 0;
+  function starsEl(rating, cls) {
+    /* Étoiles avec remplissage partiel (demi-étoiles pour la moyenne). */
+    var wrap = h('span', 'stars ' + (cls || ''));
+    wrap.setAttribute('role', 'img');
+    wrap.setAttribute('aria-label', t('starsLabel', { n: rating }));
+    var bg = h('span', 'stars-bg', '★★★★★');
+    var fg = h('span', 'stars-fg', '★★★★★');
+    fg.style.width = Math.max(0, Math.min(100, rating / 5 * 100)) + '%';
+    wrap.appendChild(bg); wrap.appendChild(fg);
+    return wrap;
+  }
+  function reviewDate(ts) {
+    var locale = { fr: 'fr-FR', en: 'en-US', es: 'es-ES', ar: 'ar-EG', sq: 'sq-AL' }[window.I18N.lang] || 'fr-FR';
+    try { return new Date(ts).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' }); }
+    catch (e) { return ''; }
+  }
+  function renderReviews(append) {
+    var box = $('#reviews-content');
+    if (!box) return;
+    var offset = append && reviewsData ? (reviewsData.nextOffset || 0) : 0;
+    api('/api/reviews?limit=20&offset=' + offset).then(function (data) {
+      if (append && reviewsData) {
+        data.reviews = (reviewsData.reviews || []).concat(data.reviews || []);
+      }
+      reviewsData = data;
+      reviewsLoaded = true;
+      paintReviews();
+    }).catch(function () {
+      reviewsLoaded = true;
+      box.innerHTML = '';
+      box.appendChild(h('p', 'hint', t('reviewsSoon')));
+    });
+  }
+  function renderReviewsIfActive() {
+    if (currentView === 'reviews' || reviewsLoaded) renderReviews(false);
+  }
+  function paintReviews() {
+    var box = $('#reviews-content');
+    if (!box || !reviewsData) return;
+    box.innerHTML = '';
+    var data = reviewsData;
+    if (!data.available) {
+      box.appendChild(h('p', 'hint', t('reviewsSoon')));
+      return;
+    }
+    /* Résumé : moyenne, nombre, répartition */
+    var summary = h('div', 'panel reviews-summary');
+    var avgBox = h('div', 'reviews-average');
+    avgBox.appendChild(h('div', 'reviews-average-num',
+      data.average == null ? '—' : data.average.toLocaleString(window.I18N.lang === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })));
+    avgBox.appendChild(starsEl(data.average || 0, 'stars-big'));
+    avgBox.appendChild(h('div', 'hint', t('reviewsCount', { n: data.count })));
+    summary.appendChild(avgBox);
+    var dist = h('div', 'reviews-dist');
+    [5, 4, 3, 2, 1].forEach(function (star) {
+      var n = (data.distribution && data.distribution[star]) || 0;
+      var row = h('div', 'reviews-dist-row');
+      row.appendChild(h('span', 'reviews-dist-label', star + ' ★'));
+      var bar = h('span', 'reviews-dist-bar');
+      var fill = h('span', 'reviews-dist-fill');
+      fill.style.width = data.count ? Math.round(n / data.count * 100) + '%' : '0%';
+      bar.appendChild(fill);
+      row.appendChild(bar);
+      row.appendChild(h('span', 'reviews-dist-count', String(n)));
+      dist.appendChild(row);
+    });
+    summary.appendChild(dist);
+    box.appendChild(summary);
+
+    /* Formulaire : compte requis, un avis par compte */
+    var form = h('div', 'panel reviews-form');
+    form.appendChild(h('h2', 'sub-title', t('leaveReview')));
+    if (!user) {
+      form.appendChild(h('p', 'hint', t('reviewLoginNeeded')));
+      var loginBtn = h('button', 'btn', t('login'));
+      loginBtn.addEventListener('click', openAccount);
+      form.appendChild(loginBtn);
+    } else {
+      if (!reviewDraftRating) reviewDraftRating = data.mine ? data.mine.rating : 0;
+      var pick = h('div', 'reviews-pick');
+      pick.appendChild(h('span', null, t('yourRating') + ' : '));
+      var pickStars = h('span', 'reviews-pick-stars');
+      [1, 2, 3, 4, 5].forEach(function (star) {
+        var b = h('button', 'review-star-btn' + (star <= reviewDraftRating ? ' is-on' : ''), '★');
+        b.type = 'button';
+        b.setAttribute('aria-label', t('starsLabel', { n: star }));
+        b.addEventListener('click', function () { reviewDraftRating = star; paintReviews(); });
+        pickStars.appendChild(b);
+      });
+      pick.appendChild(pickStars);
+      form.appendChild(pick);
+      var area = document.createElement('textarea');
+      area.rows = 3; area.maxLength = 500;
+      area.placeholder = t('reviewCommentPh');
+      area.value = data.mine ? (data.mine.comment || '') : '';
+      form.appendChild(area);
+      var msg = h('p', 'msg'); msg.setAttribute('role', 'status');
+      var row = h('div', 'btn-row');
+      var submit = h('button', 'btn', data.mine ? t('updateReview') : t('publishReview'));
+      submit.addEventListener('click', function () {
+        if (!reviewDraftRating) { msg.textContent = t('reviewPickStars'); return; }
+        submit.disabled = true;
+        api('/api/reviews', { method: data.mine ? 'PUT' : 'POST', body: { rating: reviewDraftRating, comment: area.value } })
+          .then(function () { toast(t('reviewSaved')); renderReviews(false); })
+          .catch(function (err) { submit.disabled = false; msg.textContent = errorText(err); });
+      });
+      row.appendChild(submit);
+      if (data.mine) {
+        var del = h('button', 'btn btn-ghost', t('deleteReview'));
+        del.addEventListener('click', function () {
+          api('/api/reviews', { method: 'DELETE', body: {} })
+            .then(function () { reviewDraftRating = 0; toast(t('reviewDeleted')); renderReviews(false); })
+            .catch(function (err) { msg.textContent = errorText(err); });
+        });
+        row.appendChild(del);
+      }
+      form.appendChild(row);
+      form.appendChild(msg);
+    }
+    box.appendChild(form);
+
+    /* Liste publique */
+    if (!data.reviews.length) {
+      box.appendChild(h('p', 'hint', t('noReviews')));
+    }
+    data.reviews.forEach(function (rev) {
+      var card = h('article', 'panel review-card' + (rev.hidden ? ' is-hidden-review' : ''));
+      var head = h('div', 'review-head');
+      if (rev.avatarUrl) {
+        var img = document.createElement('img');
+        img.className = 'review-avatar'; img.src = rev.avatarUrl; img.alt = '';
+        img.width = 36; img.height = 36; img.loading = 'lazy';
+        head.appendChild(img);
+      } else {
+        head.appendChild(h('span', 'review-avatar review-initials', initials(rev.username)));
+      }
+      var who = h('div', 'review-who');
+      var nameLine = h('div', 'review-name', rev.username);
+      if (rev.mine) nameLine.appendChild(h('span', 'review-badge', t('reviewMine')));
+      if (rev.hidden) nameLine.appendChild(h('span', 'review-badge review-badge-hidden', t('reviewHidden')));
+      who.appendChild(nameLine);
+      var meta = h('div', 'review-meta');
+      meta.appendChild(starsEl(rev.rating));
+      meta.appendChild(h('span', 'hint', ' ' + reviewDate(rev.createdAt) +
+        (rev.updatedAt > rev.createdAt + 60000 ? ' · ' + t('reviewEdited') : '')));
+      who.appendChild(meta);
+      head.appendChild(who);
+      card.appendChild(head);
+      if (rev.comment) {
+        var comment = h('p', 'review-comment');
+        comment.textContent = rev.comment;
+        comment.setAttribute('dir', 'auto');
+        card.appendChild(comment);
+      }
+      var actions = h('div', 'btn-row review-actions');
+      if (user && !rev.mine) {
+        var report = h('button', 'btn btn-small btn-ghost', t('reviewReport'));
+        report.addEventListener('click', function () {
+          report.disabled = true;
+          api('/api/reviews/' + encodeURIComponent(rev.id) + '/report', { method: 'POST', body: {} })
+            .then(function () { toast(t('reviewReported')); renderReviews(false); })
+            .catch(function (err) { report.disabled = false; toast(errorText(err)); });
+        });
+        actions.appendChild(report);
+      }
+      if (data.isAdmin) {
+        if (rev.hidden) {
+          var restore = h('button', 'btn btn-small', t('reviewRestore'));
+          restore.addEventListener('click', function () {
+            api('/api/reviews/' + encodeURIComponent(rev.id) + '/restore', { method: 'POST', body: {} })
+              .then(function () { toast(t('reviewRestored')); renderReviews(false); })
+              .catch(function (err) { toast(errorText(err)); });
+          });
+          actions.appendChild(restore);
+        }
+        var adminDel = h('button', 'btn btn-small btn-ghost', t('delete'));
+        adminDel.addEventListener('click', function () {
+          api('/api/reviews/' + encodeURIComponent(rev.id), { method: 'DELETE' })
+            .then(function () { toast(t('reviewDeleted')); renderReviews(false); })
+            .catch(function (err) { toast(errorText(err)); });
+        });
+        actions.appendChild(adminDel);
+      }
+      if (actions.children.length) card.appendChild(actions);
+      box.appendChild(card);
+    });
+    if (data.hasMore) {
+      var more = h('button', 'btn btn-ghost', t('loadMoreReviews'));
+      more.addEventListener('click', function () { renderReviews(true); });
+      box.appendChild(more);
+    }
+  }
+
   /* ================= Navigation / i18n statique ================= */
-  var VIEWS = ['calc', 'map', 'alt', 'progress', 'achievements', 'guide', 'lore', 'about'];
+  var VIEWS = ['calc', 'map', 'alt', 'progress', 'achievements', 'guide', 'lore', 'reviews', 'about'];
   function switchView(view) {
     if (VIEWS.indexOf(view) < 0) view = 'calc';
     currentView = view;
@@ -1840,6 +2042,7 @@
     });
     if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
     if (view === 'map') renderMap();
+    if (view === 'reviews') renderReviews(false);
     if (view === 'calc' && currentTab === 'schema') renderDiagram();
     window.scrollTo({ top: 0 });
   }
@@ -1863,6 +2066,7 @@
     renderAchievements();
     renderAbout();
     renderDoc('guide'); renderDoc('lore');
+    if (reviewsLoaded) renderReviews(false);
     if (currentView === 'map') renderMap();
   }
   /* Guide / histoire : sommaire + sections depuis SAT_GUIDE */
@@ -1943,6 +2147,7 @@
     renderPlans(); recalc(); renderAlt(); renderMaterials();
     renderProgress(); renderAchievements(); renderAbout();
     renderDoc('guide'); renderDoc('lore');
+    if (reviewsLoaded) renderReviews(false);
 
     var initial = (location.hash || '#calc').slice(1);
     switchView(VIEWS.indexOf(initial) >= 0 ? initial : 'calc');

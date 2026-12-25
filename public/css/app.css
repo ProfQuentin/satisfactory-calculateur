@@ -602,3 +602,33 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .news-item.is-highlight {
   outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px;
 }
+
+/* ============ Avis des joueurs ============ */
+.reviews-summary { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: center; }
+.reviews-average { text-align: center; min-width: 130px; }
+.reviews-average-num { font-size: 2.6rem; font-weight: 800; line-height: 1; color: var(--accent); }
+.stars { position: relative; display: inline-block; font-size: 1rem; line-height: 1; letter-spacing: .12em; }
+.stars-big { font-size: 1.5rem; margin: .35rem 0; }
+.stars-bg { color: rgba(255,255,255,.22); }
+.stars-fg { position: absolute; inset-inline-start: 0; top: 0; overflow: hidden; white-space: nowrap; color: #ffb340; }
+.reviews-dist { flex: 1; min-width: 220px; display: grid; gap: .3rem; }
+.reviews-dist-row { display: flex; align-items: center; gap: .6rem; }
+.reviews-dist-label { width: 2.4em; font-weight: 700; }
+.reviews-dist-bar { flex: 1; height: 10px; border-radius: 5px; background: rgba(255,255,255,.12); overflow: hidden; }
+.reviews-dist-fill { display: block; height: 100%; background: #ffb340; border-radius: 5px; }
+.reviews-dist-count { width: 2.5em; text-align: end; opacity: .8; }
+.reviews-pick { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; flex-wrap: wrap; }
+.review-star-btn { background: none; border: none; cursor: pointer; font-size: 1.9rem; line-height: 1; padding: .1rem; color: rgba(255,255,255,.25); }
+.review-star-btn.is-on { color: #ffb340; }
+.reviews-form textarea { width: 100%; box-sizing: border-box; }
+.review-card { margin-bottom: .8rem; }
+.review-card.is-hidden-review { opacity: .65; outline: 1px dashed var(--accent-dark); }
+.review-head { display: flex; gap: .7rem; align-items: center; }
+.review-avatar { width: 36px; height: 36px; border-radius: 50%; flex: none; }
+.review-initials { display: inline-flex; align-items: center; justify-content: center; background: var(--accent-dark); color: #fff; font-weight: 800; }
+.review-name { font-weight: 700; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.review-badge { font-size: .72rem; font-weight: 700; background: rgba(250,149,73,.18); border: 1px solid var(--accent-dark); border-radius: 999px; padding: .05rem .5rem; }
+.review-badge-hidden { background: rgba(255,80,80,.15); }
+.review-meta { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; }
+.review-comment { margin: .6rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.review-actions { margin-top: .6rem; }

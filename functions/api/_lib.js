@@ -302,21 +302,37 @@ function discordAvatarUrl(discordId, avatar) {
 }
 
 async function discordInfo(db, userId) {
-  try {
-    const row = await db
-      .prepare('SELECT discord_id, discord_username, discord_avatar, pin_set FROM users WHERE id = ?')
-      .bind(userId)
-      .first();
-    if (!row) return { discord: null, hasPin: true };
-    return {
-      discord: row.discord_id
-        ? { username: row.discord_username, avatarUrl: discordAvatarUrl(row.discord_id, row.discord_avatar) }
-        : null,
-      hasPin: row.pin_set === undefined || row.pin_set === null ? true : !!row.pin_set,
-    };
-  } catch {
-    return { discord: null, hasPin: true }; // migration 0002 pas encore jouée
+  // discord_handle (migration 0003) peut ne pas exister encore :
+  // on retombe alors sur les colonnes de la migration 0002.
+  for (const sql of [
+    'SELECT discord_id, discord_username, discord_avatar, discord_handle, pin_set FROM users WHERE id = ?',
+    'SELECT discord_id, discord_username, discord_avatar, pin_set FROM users WHERE id = ?',
+  ]) {
+    try {
+      const row = await db.prepare(sql).bind(userId).first();
+      if (!row) return { discord: null, hasPin: true, handle: null };
+      return {
+        discord: row.discord_id
+          ? { username: row.discord_username, avatarUrl: discordAvatarUrl(row.discord_id, row.discord_avatar) }
+          : null,
+        hasPin: row.pin_set === undefined || row.pin_set === null ? true : !!row.pin_set,
+        handle: row.discord_handle || null,
+        discordUsername: row.discord_username || null,
+      };
+    } catch { /* colonne absente : on essaie la requête suivante */ }
   }
+  return { discord: null, hasPin: true, handle: null }; // migration 0002 pas encore jouée
+}
+
+// Admin des avis : uniquement le compte lié au vrai pseudo Discord
+// unique de Quentin. Le nom d'affichage Discord n'est pas unique,
+// il ne suffit donc pas à lui seul sauf s'il vaut exactement le
+// pseudo (cas des anciennes liaisons où discord_username le contient).
+const ADMIN_DISCORD_HANDLE = 'tintin_001';
+async function isReviewAdmin(db, userId) {
+  if (!userId) return false;
+  const info = await discordInfo(db, userId);
+  return info.handle === ADMIN_DISCORD_HANDLE || info.discordUsername === ADMIN_DISCORD_HANDLE;
 }
 
 async function publicUser(db, user) {
@@ -327,6 +343,7 @@ async function publicUser(db, user) {
     createdAt: user.created_at,
     discord: info.discord,
     hasPin: info.hasPin,
+    isAdmin: info.handle === ADMIN_DISCORD_HANDLE || info.discordUsername === ADMIN_DISCORD_HANDLE,
   };
 }
 
@@ -432,6 +449,7 @@ async function handleDiscordCallback(db, request, _param, env) {
   const discordId = String(discordUser.id);
   const discordName = String(discordUser.global_name || discordUser.username || 'Discord').slice(0, 64);
   const discordAvatar = discordUser.avatar ? String(discordUser.avatar) : null;
+  const discordHandle = discordUser.username ? String(discordUser.username).slice(0, 64) : null;
 
   try {
     const owner = await db.prepare('SELECT * FROM users WHERE discord_id = ?').bind(discordId).first();
@@ -440,18 +458,32 @@ async function handleDiscordCallback(db, request, _param, env) {
     if (auth) {
       // Liaison au compte PIN déjà connecté.
       if (owner && owner.id !== auth.user.id) return redirectHome(request, 'discord_error=conflict', clear);
-      await db
-        .prepare('UPDATE users SET discord_id = ?, discord_username = ?, discord_avatar = ? WHERE id = ?')
-        .bind(discordId, discordName, discordAvatar, auth.user.id)
-        .run();
+      try {
+        await db
+          .prepare('UPDATE users SET discord_id = ?, discord_username = ?, discord_avatar = ?, discord_handle = ? WHERE id = ?')
+          .bind(discordId, discordName, discordAvatar, discordHandle, auth.user.id)
+          .run();
+      } catch {
+        await db
+          .prepare('UPDATE users SET discord_id = ?, discord_username = ?, discord_avatar = ? WHERE id = ?')
+          .bind(discordId, discordName, discordAvatar, auth.user.id)
+          .run();
+      }
       return redirectHome(request, 'discord=linked', clear);
     }
 
     if (owner) {
-      await db
-        .prepare('UPDATE users SET discord_username = ?, discord_avatar = ? WHERE id = ?')
-        .bind(discordName, discordAvatar, owner.id)
-        .run();
+      try {
+        await db
+          .prepare('UPDATE users SET discord_username = ?, discord_avatar = ?, discord_handle = ? WHERE id = ?')
+          .bind(discordName, discordAvatar, discordHandle, owner.id)
+          .run();
+      } catch {
+        await db
+          .prepare('UPDATE users SET discord_username = ?, discord_avatar = ? WHERE id = ?')
+          .bind(discordName, discordAvatar, owner.id)
+          .run();
+      }
       const token = await createSession(db, owner.id);
       const res = redirectHome(request, 'discord=ok');
       res.headers.append('Set-Cookie', sessionCookie(token));
@@ -464,21 +496,34 @@ async function handleDiscordCallback(db, request, _param, env) {
     const username = await uniqueSiteUsername(db, discordUser);
     const id = crypto.randomUUID();
     const now = Date.now();
-    await db
-      .prepare(
-        `INSERT INTO users (id, username, username_lower, pin_hash, pin_salt, pin_iterations,
-                            failed_attempts, locked_until, created_at,
-                            discord_id, discord_username, discord_avatar, pin_set)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(
-        id, username, username.toLowerCase(),
-        bytesToHex(crypto.getRandomValues(new Uint8Array(32))),
-        bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
-        PBKDF2_ITERATIONS, 0, null, now,
-        discordId, discordName, discordAvatar, 0,
-      )
-      .run();
+    const pinHash = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+    const pinSalt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    try {
+      await db
+        .prepare(
+          `INSERT INTO users (id, username, username_lower, pin_hash, pin_salt, pin_iterations,
+                              failed_attempts, locked_until, created_at,
+                              discord_id, discord_username, discord_avatar, discord_handle, pin_set)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(id, username, username.toLowerCase(), pinHash, pinSalt,
+          PBKDF2_ITERATIONS, 0, null, now,
+          discordId, discordName, discordAvatar, discordHandle, 0)
+        .run();
+    } catch (e) {
+      if (!/discord_handle|no such column/i.test(String(e && e.message))) throw e;
+      await db
+        .prepare(
+          `INSERT INTO users (id, username, username_lower, pin_hash, pin_salt, pin_iterations,
+                              failed_attempts, locked_until, created_at,
+                              discord_id, discord_username, discord_avatar, pin_set)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(id, username, username.toLowerCase(), pinHash, pinSalt,
+          PBKDF2_ITERATIONS, 0, null, now,
+          discordId, discordName, discordAvatar, 0)
+        .run();
+    }
     const token = await createSession(db, id);
     const res = redirectHome(request, 'discord=ok');
     res.headers.append('Set-Cookie', sessionCookie(token));
@@ -752,8 +797,271 @@ async function handleDeleteAccount(db, request) {
   await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId).run();
   await db.prepare('DELETE FROM plans WHERE user_id = ?').bind(userId).run();
   await db.prepare('DELETE FROM user_state WHERE user_id = ?').bind(userId).run();
+  try {
+    await db.prepare('DELETE FROM review_reports WHERE reporter_id = ?').bind(userId).run();
+    await db.prepare('DELETE FROM reviews WHERE user_id = ?').bind(userId).run();
+  } catch { /* migration 0003 pas encore jouée */ }
   await db.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
   return json({ ok: true }, 200, { 'Set-Cookie': clearedCookie() });
+}
+
+
+// ------------------------------------------------------------
+// Avis des joueurs (migration 0003)
+// Un avis par compte, note 1-5, commentaire public optionnel.
+// Avant la migration : GET répond proprement « pas encore prêt »,
+// les écritures renvoient REVIEWS_NOT_READY sans casser le site.
+// ------------------------------------------------------------
+
+const LIMIT_REVIEW = 4 * 1024;
+const REVIEW_MAX_COMMENT = 500;
+const REVIEW_REPORTS_TO_HIDE = 3;
+
+// Rate limit best-effort en mémoire (par isolate Cloudflare) :
+// la vraie défense anti-spam reste « un avis par compte ».
+const reviewRate = new Map();
+function reviewRateLimited(key, max, windowMs) {
+  const now = Date.now();
+  const hits = (reviewRate.get(key) || []).filter((ts) => now - ts < windowMs);
+  if (hits.length >= max) { reviewRate.set(key, hits); return true; }
+  hits.push(now);
+  reviewRate.set(key, hits);
+  if (reviewRate.size > 5000) reviewRate.clear();
+  return false;
+}
+function clientIp(request) {
+  return request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'inconnue';
+}
+
+function reviewsNotReady(e) {
+  return /no such table: (reviews|review_reports)/i.test(String(e && e.message));
+}
+
+// Validation du commentaire : longueur, pas de liens, anti-spam grossier.
+function validateReviewComment(raw) {
+  if (raw === undefined || raw === null) return { comment: '' };
+  if (typeof raw !== 'string') return { error: 'INVALID_REVIEW' };
+  const comment = raw.trim().replace(/\s+/g, ' ');
+  if (comment.length > REVIEW_MAX_COMMENT) return { error: 'REVIEW_TOO_LONG' };
+  if (/(https?:\/\/|www\.|\b[a-z0-9][a-z0-9-]*\.(com|fr|net|org|io|gg|dev|xyz|top|info|me|co|be|eu|site|online|link)\b)/i.test(comment)) {
+    return { error: 'REVIEW_LINK' };
+  }
+  if (/(.)\1{12,}/.test(comment)) return { error: 'REVIEW_SPAM' };
+  const words = comment.toLowerCase().split(' ').filter(Boolean);
+  const counts = Object.create(null);
+  for (const w of words) {
+    counts[w] = (counts[w] || 0) + 1;
+    if (counts[w] > 8) return { error: 'REVIEW_SPAM' };
+  }
+  return { comment };
+}
+
+function reviewToJson(row, viewerId) {
+  return {
+    id: row.id,
+    username: row.username,
+    avatarUrl: row.discord_id ? discordAvatarUrl(row.discord_id, row.discord_avatar) : null,
+    rating: row.rating,
+    comment: row.comment || '',
+    hidden: !!row.hidden,
+    reports: row.reports || 0,
+    mine: !!viewerId && row.user_id === viewerId,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// Liste des avis. Les colonnes Discord peuvent manquer (avant 0002) :
+// on retombe alors sur une requête sans avatar.
+async function queryReviews(db, sqlWithDiscord, sqlPlain, args) {
+  try {
+    return await db.prepare(sqlWithDiscord).bind(...args).all();
+  } catch (e) {
+    if (reviewsNotReady(e)) throw e;
+    return db.prepare(sqlPlain).bind(...args).all();
+  }
+}
+
+async function handleListReviews(db, request) {
+  const url = new URL(request.url);
+  const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 20));
+  const offset = Math.max(0, parseInt(url.searchParams.get('offset'), 10) || 0);
+  const auth = await authenticate(db, request).catch(() => null);
+  const viewerId = auth ? auth.user.id : null;
+  const admin = viewerId ? await isReviewAdmin(db, viewerId) : false;
+  const empty = { available: false, average: null, count: 0, distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, reviews: [], mine: null, isAdmin: admin, hasMore: false, nextOffset: null };
+  try {
+    const stats = await db
+      .prepare('SELECT rating, COUNT(*) AS c, SUM(rating) AS total FROM reviews WHERE hidden = 0 GROUP BY rating')
+      .bind()
+      .all();
+    const distribution = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    let count = 0, total = 0;
+    for (const row of stats.results || []) {
+      if (distribution[row.rating] !== undefined) distribution[row.rating] = row.c;
+      count += row.c; total += row.total || 0;
+    }
+    // L'admin voit aussi les avis masqués (pour modérer/restaurer),
+    // l'auteur voit le sien même masqué via le champ « mine ».
+    const where = admin ? '' : 'WHERE r.hidden = 0';
+    const list = await queryReviews(db,
+      `SELECT r.id, r.user_id, r.rating, r.comment, r.hidden, r.created_at, r.updated_at,
+              u.username, u.discord_id, u.discord_avatar,
+              (SELECT COUNT(*) FROM review_reports rr WHERE rr.review_id = r.id) AS reports
+       FROM reviews r JOIN users u ON u.id = r.user_id ${where}
+       ORDER BY r.updated_at DESC LIMIT ? OFFSET ?`,
+      `SELECT r.id, r.user_id, r.rating, r.comment, r.hidden, r.created_at, r.updated_at,
+              u.username, NULL AS discord_id, NULL AS discord_avatar,
+              (SELECT COUNT(*) FROM review_reports rr WHERE rr.review_id = r.id) AS reports
+       FROM reviews r JOIN users u ON u.id = r.user_id ${where}
+       ORDER BY r.updated_at DESC LIMIT ? OFFSET ?`,
+      [limit + 1, offset]);
+    const rows = list.results || [];
+    const hasMore = rows.length > limit;
+    let mine = null;
+    if (viewerId) {
+      const mineRes = await queryReviews(db,
+        `SELECT r.id, r.user_id, r.rating, r.comment, r.hidden, r.created_at, r.updated_at,
+                u.username, u.discord_id, u.discord_avatar,
+                (SELECT COUNT(*) FROM review_reports rr WHERE rr.review_id = r.id) AS reports
+         FROM reviews r JOIN users u ON u.id = r.user_id WHERE r.user_id = ?`,
+        `SELECT r.id, r.user_id, r.rating, r.comment, r.hidden, r.created_at, r.updated_at,
+                u.username, NULL AS discord_id, NULL AS discord_avatar,
+                (SELECT COUNT(*) FROM review_reports rr WHERE rr.review_id = r.id) AS reports
+         FROM reviews r JOIN users u ON u.id = r.user_id WHERE r.user_id = ?`,
+        [viewerId]);
+      const mineRow = (mineRes.results || [])[0];
+      mine = mineRow ? reviewToJson(mineRow, viewerId) : null;
+    }
+    return json({
+      available: true,
+      average: count ? Math.round((total / count) * 10) / 10 : null,
+      count,
+      distribution,
+      reviews: rows.slice(0, limit).map((r) => reviewToJson(r, viewerId)),
+      mine,
+      isAdmin: admin,
+      hasMore,
+      nextOffset: hasMore ? offset + limit : null,
+    });
+  } catch (e) {
+    if (reviewsNotReady(e)) return json(empty);
+    throw e;
+  }
+}
+
+async function handleUpsertReview(db, request) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  if (reviewRateLimited('review-user:' + auth.user.id, 30, 60 * 60 * 1000) ||
+      reviewRateLimited('review-ip:' + clientIp(request), 60, 60 * 60 * 1000)) {
+    return error('RATE_LIMITED', 429);
+  }
+  const { body, response } = await readJson(request, LIMIT_REVIEW);
+  if (response) return response;
+  const rating = Number(body.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return error('INVALID_RATING', 400);
+  const checked = validateReviewComment(body.comment);
+  if (checked.error) return error(checked.error, 400);
+  const now = Date.now();
+  try {
+    const existing = await db.prepare('SELECT id, created_at FROM reviews WHERE user_id = ?').bind(auth.user.id).first();
+    if (existing) {
+      await db
+        .prepare('UPDATE reviews SET rating = ?, comment = ?, updated_at = ? WHERE id = ?')
+        .bind(rating, checked.comment, now, existing.id)
+        .run();
+      return json({ review: { id: existing.id, rating, comment: checked.comment, createdAt: existing.created_at, updatedAt: now } });
+    }
+    const id = crypto.randomUUID();
+    await db
+      .prepare('INSERT INTO reviews (id, user_id, rating, comment, hidden, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)')
+      .bind(id, auth.user.id, rating, checked.comment, now, now)
+      .run();
+    return json({ review: { id, rating, comment: checked.comment, createdAt: now, updatedAt: now } }, 201);
+  } catch (e) {
+    if (reviewsNotReady(e)) return error('REVIEWS_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleDeleteReview(db, request, reviewId) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  let targetId = reviewId || null;
+  if (!targetId) {
+    const { body, response } = await readJson(request, LIMIT_REVIEW);
+    if (response) return response;
+    targetId = typeof body.id === 'string' ? body.id : null;
+  }
+  try {
+    const row = targetId
+      ? await db.prepare('SELECT id, user_id FROM reviews WHERE id = ?').bind(targetId).first()
+      : await db.prepare('SELECT id, user_id FROM reviews WHERE user_id = ?').bind(auth.user.id).first();
+    if (!row) return error('NOT_FOUND', 404);
+    if (row.user_id !== auth.user.id && !(await isReviewAdmin(db, auth.user.id))) {
+      return error('FORBIDDEN', 403);
+    }
+    await db.prepare('DELETE FROM review_reports WHERE review_id = ?').bind(row.id).run();
+    await db.prepare('DELETE FROM reviews WHERE id = ?').bind(row.id).run();
+    return json({ ok: true });
+  } catch (e) {
+    if (reviewsNotReady(e)) return error('REVIEWS_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleReportReview(db, request, reviewId) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  if (reviewRateLimited('report-user:' + auth.user.id, 20, 60 * 60 * 1000)) {
+    return error('RATE_LIMITED', 429);
+  }
+  try {
+    const row = await db.prepare('SELECT id, user_id, hidden FROM reviews WHERE id = ?').bind(reviewId).first();
+    if (!row) return error('NOT_FOUND', 404);
+    if (row.user_id === auth.user.id) return error('CANNOT_REPORT_OWN', 400);
+    let already = false;
+    try {
+      await db
+        .prepare('INSERT INTO review_reports (review_id, reporter_id, created_at) VALUES (?, ?, ?)')
+        .bind(reviewId, auth.user.id, Date.now())
+        .run();
+    } catch (e) {
+      if (/UNIQUE|PRIMARY KEY/i.test(String(e && e.message))) already = true;
+      else throw e;
+    }
+    const countRow = await db
+      .prepare('SELECT COUNT(*) AS c FROM review_reports WHERE review_id = ?')
+      .bind(reviewId)
+      .first();
+    const reports = countRow ? countRow.c : 0;
+    let hidden = !!row.hidden;
+    if (reports >= REVIEW_REPORTS_TO_HIDE && !hidden) {
+      await db.prepare('UPDATE reviews SET hidden = 1 WHERE id = ?').bind(reviewId).run();
+      hidden = true;
+    }
+    return json({ ok: true, reports, hidden, alreadyReported: already });
+  } catch (e) {
+    if (reviewsNotReady(e)) return error('REVIEWS_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleRestoreReview(db, request, reviewId) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  if (!(await isReviewAdmin(db, auth.user.id))) return error('FORBIDDEN', 403);
+  try {
+    const row = await db.prepare('SELECT id FROM reviews WHERE id = ?').bind(reviewId).first();
+    if (!row) return error('NOT_FOUND', 404);
+    await db.prepare('DELETE FROM review_reports WHERE review_id = ?').bind(reviewId).run();
+    await db.prepare('UPDATE reviews SET hidden = 0 WHERE id = ?').bind(reviewId).run();
+    return json({ ok: true });
+  } catch (e) {
+    if (reviewsNotReady(e)) return error('REVIEWS_NOT_READY', 503);
+    throw e;
+  }
 }
 
 // ------------------------------------------------------------
@@ -776,6 +1084,13 @@ const ROUTES = [
   { method: 'POST', pattern: /^\/api\/delete-account$/, handler: handleDeleteAccount },
   { method: 'GET', pattern: /^\/api\/auth\/discord\/start$/, handler: handleDiscordStart },
   { method: 'GET', pattern: /^\/api\/auth\/discord\/callback$/, handler: handleDiscordCallback },
+  { method: 'GET', pattern: /^\/api\/reviews$/, handler: handleListReviews },
+  { method: 'POST', pattern: /^\/api\/reviews$/, handler: handleUpsertReview },
+  { method: 'PUT', pattern: /^\/api\/reviews$/, handler: handleUpsertReview },
+  { method: 'DELETE', pattern: /^\/api\/reviews$/, handler: handleDeleteReview },
+  { method: 'DELETE', pattern: /^\/api\/reviews\/([\w-]{1,64})$/, handler: handleDeleteReview },
+  { method: 'POST', pattern: /^\/api\/reviews\/([\w-]{1,64})\/report$/, handler: handleReportReview },
+  { method: 'POST', pattern: /^\/api\/reviews\/([\w-]{1,64})\/restore$/, handler: handleRestoreReview },
 ];
 
 // Actualités Steam : publiques, sans compte et sans base de données.

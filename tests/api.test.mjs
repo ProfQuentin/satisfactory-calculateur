@@ -16,8 +16,11 @@ function createMockDb() {
     const done = (changes = 1) => ({ meta: { changes }, success: true });
 
     if (sql.startsWith('INSERT INTO users')) {
+      const withHandle = sql.includes('discord_handle');
       const [id, username, username_lower, pin_hash, pin_salt, pin_iterations, failed_attempts, locked_until, created_at,
-        discord_id, discord_username, discord_avatar, pin_set] = args;
+        discord_id, discord_username, discord_avatar] = args;
+      const discord_handle = withHandle ? args[12] : null;
+      const pin_set = withHandle ? args[13] : args[12];
       if (db.users.some((u) => u.username_lower === username_lower)) {
         throw new Error('UNIQUE constraint failed: users.username_lower');
       }
@@ -26,24 +29,26 @@ function createMockDb() {
       }
       db.users.push({ id, username, username_lower, pin_hash, pin_salt, pin_iterations, failed_attempts, locked_until, created_at,
         discord_id: discord_id ?? null, discord_username: discord_username ?? null,
-        discord_avatar: discord_avatar ?? null, pin_set: pin_set ?? 1 });
+        discord_avatar: discord_avatar ?? null, discord_handle: discord_handle ?? null, pin_set: pin_set ?? 1 });
       return done();
     }
-    if (sql.startsWith('SELECT discord_id, discord_username, discord_avatar, pin_set FROM users')) {
+    if (sql.startsWith('SELECT discord_id, discord_username, discord_avatar')) {
       const u = db.users.find((x) => x.id === args[0]);
-      return u ? { discord_id: u.discord_id ?? null, discord_username: u.discord_username ?? null, discord_avatar: u.discord_avatar ?? null, pin_set: u.pin_set ?? 1 } : null;
+      return u ? { discord_id: u.discord_id ?? null, discord_username: u.discord_username ?? null, discord_avatar: u.discord_avatar ?? null, discord_handle: u.discord_handle ?? null, pin_set: u.pin_set ?? 1 } : null;
     }
     if (sql.startsWith('SELECT * FROM users WHERE discord_id')) {
       return db.users.find((x) => x.discord_id === args[0]) || null;
     }
     if (sql.startsWith('UPDATE users SET discord_id')) {
-      const u = db.users.find((x) => x.id === args[3]);
-      if (u) { u.discord_id = args[0]; u.discord_username = args[1]; u.discord_avatar = args[2]; }
+      const withHandle = sql.includes('discord_handle');
+      const u = db.users.find((x) => x.id === args[withHandle ? 4 : 3]);
+      if (u) { u.discord_id = args[0]; u.discord_username = args[1]; u.discord_avatar = args[2]; if (withHandle) u.discord_handle = args[3]; }
       return done(u ? 1 : 0);
     }
     if (sql.startsWith('UPDATE users SET discord_username')) {
-      const u = db.users.find((x) => x.id === args[2]);
-      if (u) { u.discord_username = args[0]; u.discord_avatar = args[1]; }
+      const withHandle = sql.includes('discord_handle');
+      const u = db.users.find((x) => x.id === args[withHandle ? 3 : 2]);
+      if (u) { u.discord_username = args[0]; u.discord_avatar = args[1]; if (withHandle) u.discord_handle = args[2]; }
       return done(u ? 1 : 0);
     }
     if (sql.startsWith('SELECT id FROM users WHERE username_lower')) {
@@ -143,6 +148,9 @@ function createMockDb() {
       if (existing) { existing.data = args[1]; existing.updated_at = args[2]; }
       else db.user_state.push({ user_id: args[0], data: args[1], updated_at: args[2] });
       return done();
+    }
+    if (sql.startsWith('DELETE FROM review_reports') || sql.startsWith('DELETE FROM reviews')) {
+      return done(0);
     }
     if (sql.startsWith('DELETE FROM user_state')) {
       const before = db.user_state.length;
