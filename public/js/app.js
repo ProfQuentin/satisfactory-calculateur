@@ -1481,15 +1481,44 @@
     };
     return map[key] ? t(map[key]) : key;
   }
+  /* Recherche insensible aux accents et à la casse, toutes langues :
+     « vis » trouve « Vis moulées », « screw » aussi, « electrolimace »
+     trouve « électrolimace ». Chaque mot tapé doit être présent. */
+  function searchNorm(s) {
+    return String(s == null ? '' : s).toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/œ/g, 'oe').replace(/æ/g, 'ae');
+  }
+  function allLangTexts(obj) {
+    var texts = [];
+    if (!obj) return texts;
+    ['name', 'names', 'description', 'desc'].forEach(function (k) {
+      var v = obj[k];
+      if (typeof v === 'string') texts.push(v);
+      else if (v && typeof v === 'object')
+        Object.keys(v).forEach(function (lang) { if (v[lang]) texts.push(v[lang]); });
+    });
+    if (obj.nameEn) texts.push(obj.nameEn);
+    if (obj.nameFr) texts.push(obj.nameFr);
+    return texts;
+  }
+  function searchMatches(haystackTexts, query) {
+    var hay = searchNorm(haystackTexts.join(' '));
+    return searchNorm(query).split(/\s+/).filter(Boolean)
+      .every(function (word) { return hay.indexOf(word) >= 0; });
+  }
+  function itemAllNames(itemId) {
+    var it = ITEM_BY_ID[itemId];
+    return it ? allLangTexts(it.raw || it).concat([itemName(it), it.id]) : [itemId];
+  }
   function renderAlt() {
-    var query = ($('#alt-search').value || '').trim().toLowerCase();
+    var query = ($('#alt-search').value || '').trim();
     var list = ALT.filter(function (r) {
       if (!query) return true;
-      var hay = [recipeName(r), r.id].concat(
-        r.outputs.map(function (o) { return itemName(o.itemId); }),
-        r.inputs.map(function (i) { return itemName(i.itemId); })
-      ).join(' ').toLowerCase();
-      return hay.indexOf(query) >= 0;
+      var texts = allLangTexts(r.raw || r).concat([recipeName(r), r.id, machineName(r)]);
+      r.outputs.forEach(function (o) { texts = texts.concat(itemAllNames(o.itemId)); });
+      r.inputs.forEach(function (i) { texts = texts.concat(itemAllNames(i.itemId)); });
+      return searchMatches(texts, query);
     });
     var usable = ALT.filter(function (r) { return r.usableInCalc; }).length;
     $('#alt-counters').textContent =
@@ -1698,22 +1727,44 @@
     if (ach.platinum || ach.isPlatinum || ach.grade === 'platinum') return true;
     return /platine|platinum/i.test(localName(ach, '') + ' ' + (ach.id || ''));
   }
+  function achNameDesc(ach) {
+    var id = String(ach.id || localName(ach, ''));
+    var desc = typeof ach.description === 'object' ? localName({ name: ach.description }, '')
+      : ach.description || ach.desc || '';
+    return { id: id, name: localName(ach, id), desc: desc };
+  }
+  /* Platine automatique : coché seulement si tous les autres le sont. */
+  function syncPlatinum(list, done) {
+    var others = list.filter(function (a) { return !isPlatinum(a); });
+    var platinum = list.filter(isPlatinum)[0];
+    if (platinum && others.length && others.every(function (a) { return done[a.id]; }))
+      done[platinum.id] = true;
+    else if (platinum) delete done[platinum.id];
+  }
   function renderAchievements() {
     var lists = achievementLists();
     var list = lists[achPlatform] || [];
     var done = state.achievements[achPlatform] || (state.achievements[achPlatform] = {});
-    var others = list.filter(function (a) { return !isPlatinum(a); });
-    var platinum = list.filter(isPlatinum)[0];
-    if (platinum && others.length && others.every(function (a) { return done[a.id]; })) done[platinum.id] = true;
-    else if (platinum) delete done[platinum.id];
+    syncPlatinum(list, done);
     var doneCount = list.filter(function (a) { return done[a.id]; }).length;
+    var searchEl = $('#ach-search');
+    var query = searchEl ? (searchEl.value || '').trim() : '';
+    var shown = list.filter(function (ach) {
+      if (!query) return true;
+      var nd = achNameDesc(ach);
+      return searchMatches(allLangTexts(ach).concat([nd.name, nd.desc, nd.id]), query);
+    });
     $('#ach-counters').textContent = list.length
-      ? t('doneCount', { a: doneCount, b: list.length }) : t('noData');
+      ? t('doneCount', { a: doneCount, b: list.length }) +
+        (query ? ' · ' + t('achShownCount', { n: fmt(shown.length, 0) }) : '')
+      : t('noData');
+    renderAchBulk(shown, list, done);
     var box = $('#ach-list');
     box.innerHTML = '';
     if (!list.length) { box.appendChild(h('p', 'empty-state', t('noData'))); return; }
-    list.forEach(function (ach) {
-      var id = String(ach.id || localName(ach, ''));
+    if (!shown.length) { box.appendChild(h('p', 'empty-state', t('noResult'))); return; }
+    shown.forEach(function (ach) {
+      var nd = achNameDesc(ach), id = nd.id;
       var plat = isPlatinum(ach);
       var card = h('label', 'ach-card' + (done[id] ? ' is-done' : '') + (plat ? ' is-platinum' : ''));
       var cb = document.createElement('input');
@@ -1731,14 +1782,139 @@
         wrap.appendChild(img); card.appendChild(wrap);
       } else card.appendChild(h('span', 'ach-trophy', plat ? '🏆' : '🏅'));
       var body = h('span', 'ach-body');
-      body.appendChild(h('strong', null, localName(ach, id)));
-      var desc = typeof ach.description === 'object' ? localName({ name: ach.description }, '')
-        : ach.description || ach.desc || '';
+      body.appendChild(h('strong', null, nd.name));
+      var desc = nd.desc;
       if (plat) desc = (desc ? desc + ' ' : '') + t('platinumAuto');
       if (desc) body.appendChild(h('span', 'ach-desc', desc));
       card.appendChild(body);
       box.appendChild(card);
     });
+  }
+  /* Tout cocher / décocher les succès AFFICHÉS de l'onglet actif
+     (recherche respectée, nombre dans le libellé). Le platine n'est
+     jamais coché à la main : il suit automatiquement les autres. */
+  function renderAchBulk(shown, list, done) {
+    var wrap = $('#ach-bulk');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    var manual = shown.filter(function (a) { return !isPlatinum(a); });
+    var toCheck = manual.filter(function (a) { return !done[a.id]; });
+    var toUncheck = manual.filter(function (a) { return done[a.id]; });
+    var checkBtn = h('button', 'btn btn-small', t('achSelectAllShown', { n: fmt(toCheck.length, 0) }));
+    checkBtn.disabled = !toCheck.length;
+    checkBtn.addEventListener('click', function () {
+      toCheck.forEach(function (a) { done[a.id] = true; });
+      syncPlatinum(list, done);
+      stateChanged(); renderAchievements();
+      toast(t('achBulkChecked', { n: fmt(toCheck.length, 0) }));
+    });
+    var uncheckBtn = h('button', 'btn btn-small btn-ghost', t('achDeselectAllShown', { n: fmt(toUncheck.length, 0) }));
+    uncheckBtn.disabled = !toUncheck.length;
+    uncheckBtn.addEventListener('click', function () {
+      if (!window.confirm(t('confirmUncheckAch', { n: fmt(toUncheck.length, 0) }))) return;
+      toUncheck.forEach(function (a) { delete done[a.id]; });
+      syncPlatinum(list, done);
+      stateChanged(); renderAchievements();
+      toast(t('achBulkUnchecked', { n: fmt(toUncheck.length, 0) }));
+    });
+    wrap.appendChild(checkBtn); wrap.appendChild(uncheckBtn);
+  }
+  /* Export en image des succès de l'onglet actif : obtenus et manquants,
+     pseudo si connecté, compteur et pourcentage, pour comparer entre
+     joueurs. Même livraison que l'export schéma (partage natif iPhone,
+     sinon téléchargement). */
+  function exportAchievements(btn) {
+    var lists = achievementLists();
+    var list = lists[achPlatform] || [];
+    if (!list.length || !window.SAT_ACH_EXPORT) { toast(t('noData')); return; }
+    var done = state.achievements[achPlatform] || {};
+    syncPlatinum(list, done);
+    var doneCount = list.filter(function (a) { return done[a.id]; }).length;
+    var pct = list.length ? Math.round(1000 * doneCount / list.length) / 10 : 0;
+    if (btn) btn.disabled = true;
+    fetch('img/logo-sc.png').then(function (r) { return r.ok ? r.blob() : null; })
+      .then(function (blob) {
+        if (!blob) return null;
+        return new Promise(function (resolve) {
+          var reader = new FileReader();
+          reader.onload = function () { resolve(reader.result); };
+          reader.onerror = function () { resolve(null); };
+          reader.readAsDataURL(blob);
+        });
+      }).catch(function () { return null; })
+      .then(function (logo) {
+        var built = window.SAT_ACH_EXPORT.buildSvg({
+          title: t('achievements'),
+          platformLabel: achPlatform === 'ps5' ? 'PS5' : 'PC',
+          username: user && user.username ? user.username : '',
+          dateLabel: new Date().toLocaleDateString(),
+          doneCount: doneCount, total: list.length,
+          percentText: fmt(pct, 1) + ' %',
+          earnedLabel: t('achLegendEarned'), missingLabel: t('achLegendMissing'),
+          siteAddress: 'satisfactory-calculateur.pages.dev',
+          logo: logo,
+          items: list.map(function (ach) {
+            var nd = achNameDesc(ach);
+            return { name: nd.name, desc: nd.desc, done: !!done[nd.id],
+                     platinum: isPlatinum(ach) };
+          })
+        });
+        return achSvgToPngBlob(built);
+      }).then(function (blob) {
+        if (!blob) throw new Error('png vide');
+        return deliverAchPng(blob,
+          window.SAT_ACH_EXPORT.filename(achPlatform, user && user.username));
+      }).then(function () {
+        toast(t('achExportDone'));
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        console.warn('Export succès échoué', err);
+        toast(t('exportError'));
+      }).then(function () { if (btn) btn.disabled = false; });
+  }
+  function achSvgToPngBlob(built) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(new Blob([built.svg], { type: 'image/svg+xml;charset=utf-8' }));
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var canvas = document.createElement('canvas');
+          canvas.width = built.width; canvas.height = built.height;
+          var c2d = canvas.getContext('2d');
+          c2d.fillStyle = '#101218';
+          c2d.fillRect(0, 0, canvas.width, canvas.height);
+          c2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          if (canvas.toBlob) canvas.toBlob(resolve, 'image/png');
+          else {
+            var bin = atob(canvas.toDataURL('image/png').split(',')[1]);
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            resolve(new Blob([bytes], { type: 'image/png' }));
+          }
+        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('svg illisible')); };
+      img.src = url;
+    });
+  }
+  function deliverAchPng(blob, filename) {
+    var file = null;
+    try { file = new File([blob], filename, { type: 'image/png' }); } catch (e) { /* File non dispo */ }
+    var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent || '');
+    if (isIOS && file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] }))
+      return navigator.share({ files: [file], title: filename });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    if ('download' in a) {
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    } else {
+      window.open(url, '_blank');
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    }
+    return Promise.resolve();
   }
 
   /* ================= Partage de plan par lien =================
@@ -2955,7 +3131,9 @@
       }
     });
 
-    /* Succès : plateformes */
+    /* Succès : recherche, export en image, plateformes */
+    $('#ach-search').addEventListener('input', renderAchievements);
+    $('#ach-export').addEventListener('click', function () { exportAchievements(this); });
     $$('#view-achievements .tab').forEach(function (tab) {
       tab.addEventListener('click', function () {
         achPlatform = tab.dataset.platform;

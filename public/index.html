@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link id="app-css" rel="stylesheet" href="css/app.css?v=20261226c">
+<link id="app-css" rel="stylesheet" href="css/app.css?v=20261226d">
 </head>
 <body>
 
@@ -235,7 +235,12 @@
       <button class="tab is-active" data-platform="pc" role="tab" aria-selected="true">PC</button>
       <button class="tab" data-platform="ps5" role="tab" aria-selected="false">PS5</button>
     </div>
-    <p id="ach-counters" class="counters"></p>
+    <div class="toolbar">
+      <input id="ach-search" type="search" data-i18n-ph="searchAchievement" placeholder="Rechercher un succès…">
+      <span id="ach-counters" class="counters"></span>
+      <button id="ach-export" class="btn btn-small"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4.5 17.5 10 12l3.5 3.5L17 12l2.5 2.5"/></svg><span data-i18n="exportImage">Exporter en image</span></button>
+    </div>
+    <div id="ach-bulk" class="bulk-actions"></div>
     <div id="ach-list" class="ach-list"></div>
   </section>
 
@@ -320,13 +325,13 @@
 <script>
 (function () {
   'use strict';
-  var V = '20261226c';
+  var V = '20261226d';
   var FILES = [
     'js/data-items.js', 'js/data-recipes.js', 'js/data-alt.js',
     'js/data-world.js', 'js/data-map.js', 'js/data-guide.js',
     'js/engine.js', 'js/settings.js', 'js/share.js', 'js/news-popup.js',
     'js/i18n.js', 'js/fullscreen.js', 'js/diagram.js', 'js/map.js',
-    'js/assistant.js'
+    'js/assistant.js', 'js/achievements-export.js'
   ];
   /* Fichiers rechargeables sans danger (IIFE qui réassignent leurs
      globales ; data-world.js déclare un var exprès). Les autres fichiers
@@ -335,7 +340,7 @@
     'js/data-world.js',
     'js/engine.js', 'js/settings.js', 'js/share.js', 'js/news-popup.js',
     'js/i18n.js', 'js/fullscreen.js', 'js/diagram.js', 'js/map.js',
-    'js/assistant.js'
+    'js/assistant.js', 'js/achievements-export.js'
   ];
   function load(src) {
     return new Promise(function (resolve) {
@@ -363,12 +368,14 @@
           i18n.t('machinesToBuildShort') === 'machinesToBuildShort' ||
           i18n.t('selectAllShown') === 'selectAllShown' ||
           i18n.t('chainHighlight') === 'chainHighlight' ||
+          i18n.t('searchAchievement') === 'searchAchievement' ||
           typeof i18n.cleanNum !== 'function') return false;
       var eng = window.SAT_ENGINE;
       if (!eng || typeof eng.calculateInverse !== 'function' ||
           typeof eng.calculateFromNode !== 'function' ||
           typeof eng.extractionInfo !== 'function') return false;
-      if (!window.SAT_ASSISTANT || !window.FullscreenView || !window.Diagram) return false;
+      if (!window.SAT_ASSISTANT || !window.FullscreenView || !window.Diagram ||
+          !window.SAT_ACH_EXPORT) return false;
       /* Sentinelle succès FR officiels (26/12) : ancien data-world en cache
          = descriptions anglaises, on le recharge frais. */
       var ach = (typeof SAT_WORLD !== 'undefined' && SAT_WORLD.achievements &&

@@ -115,10 +115,10 @@ test('« à construire » court traduit dans les 5 langues', () => {
   }
 });
 
-test('cache-busting 20261226c', () => {
+test('cache-busting 20261226d', () => {
   const html = read('public/index.html');
-  assert.ok(html.includes("var V = '20261226c'"));
-  assert.ok(html.includes('css/app.css?v=20261226c'));
+  assert.ok(html.includes("var V = '20261226d'"));
+  assert.ok(html.includes('css/app.css?v=20261226d'));
   assert.ok(!html.includes('20261225j'), 'ancienne version abandonnée');
 });
 

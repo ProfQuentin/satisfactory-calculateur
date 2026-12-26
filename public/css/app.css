@@ -535,6 +535,7 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .ach-trophy { font-size: 1.55rem; line-height: 1; flex: none; }
 .ach-body { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
 .ach-desc { color: var(--muted); font-size: .9rem; }
+#ach-export { flex: none; min-height: 2.2rem; }
 .patch-item { border-top: 1px solid var(--border); padding: .6rem 0; }
 .patch-item p { color: var(--muted); margin: .3rem 0; }
 

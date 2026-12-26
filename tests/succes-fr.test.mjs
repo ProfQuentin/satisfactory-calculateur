@@ -127,10 +127,10 @@ test('ES officiel, AR/SQ descriptions traduites et noms en repli anglais', () =>
   assert.equal(sb.I18N.localName(byId.build_foundations, ''), 'Une base solide');
 });
 
-test('cache-busting 20261226c + sentinelle succès FR dans le chargeur', () => {
+test('cache-busting 20261226d + sentinelle succès FR dans le chargeur', () => {
   const html = read('public/index.html');
-  assert.ok(html.includes("var V = '20261226c'"), 'chargeur version c');
-  assert.ok(html.includes('css/app.css?v=20261226c'), 'CSS version c');
+  assert.ok(html.includes("var V = '20261226d'"), 'chargeur version c');
+  assert.ok(html.includes('css/app.css?v=20261226d'), 'CSS version c');
   assert.ok(html.includes('Performance remarquable'), 'sentinelle succès FR');
   assert.ok(html.includes("'js/data-world.js',\n    'js/engine.js'"),
     'data-world rechargeable en réparation');
