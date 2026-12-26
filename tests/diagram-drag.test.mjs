@@ -55,6 +55,7 @@ const documentStub = {
 const sandbox = {
   document: documentStub, console,
   requestAnimationFrame: fn => fn(),
+  setTimeout, clearTimeout,
   window: {}
 };
 sandbox.window.document = documentStub;

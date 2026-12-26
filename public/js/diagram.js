@@ -184,8 +184,26 @@
     cols.forEach(function (col) {
       if (col) col.forEach(function (n, i) { n.row = i; });
     });
-    /* Tri barycentrique pour limiter les croisements. */
-    for (var pass = 0; pass < 4; pass++) {
+    /* Tri barycentrique pour limiter les croisements : plusieurs passes
+       aller-retour, on garde l'ordre qui croise le moins entre colonnes
+       voisines (les grosses usines y gagnent beaucoup). */
+    function crossingScore() {
+      var score = 0;
+      for (var d = 0; d < g.maxDepth; d++) {
+        var list = g.edges.filter(function (e) {
+          return e.from.depth === d && e.to.depth === d + 1;
+        });
+        for (var i = 0; i < list.length; i++)
+          for (var j = i + 1; j < list.length; j++) {
+            var df = list[i].from.row - list[j].from.row;
+            var dt = list[i].to.row - list[j].to.row;
+            if (df * dt < 0) score++;
+          }
+      }
+      return score;
+    }
+    var bestScore = Infinity, bestOrder = null;
+    for (var pass = 0; pass < 10; pass++) {
       var order = cols.map(function (_, d) { return d; });
       if (pass % 2) order.reverse();
       order.forEach(function (d) {
@@ -199,32 +217,82 @@
         });
         col.forEach(function (n, i) { n.row = i; });
       });
+      var score = crossingScore();
+      if (score < bestScore) {
+        bestScore = score;
+        bestOrder = cols.map(function (col) { return col ? col.slice() : col; });
+      }
     }
-    /* Couloirs pour les arêtes non adjacentes (longues, retour, même colonne). */
+    if (bestOrder) {
+      cols = bestOrder;
+      cols.forEach(function (col) {
+        if (col) col.forEach(function (n, i) { n.row = i; });
+      });
+    }
+    /* Couloirs pour les arêtes non adjacentes (longues, retour, même
+       colonne) : chaque arête a SA voie horizontale, jamais partagée.
+       Haut ou bas selon la position des blocs (une arête entre blocs du
+       haut passe par le haut, sans traverser toute l'usine) ; les arêtes
+       courtes prennent les voies proches des boîtes. */
     var longEdges = g.edges.filter(function (e) { return e.to.depth - e.from.depth !== 1; });
+    function rowFrac(n) {
+      var col = cols[n.depth];
+      return col && col.length > 1 ? n.row / (col.length - 1) : 0.5;
+    }
     longEdges.forEach(function (e, i) {
-      e.channel = i % 2 === 0 ? 'bottom' : 'top';
-      e.channelLane = Math.floor(i / 2);
+      var avg = (rowFrac(e.from) + rowFrac(e.to)) / 2;
+      e.channel = avg < 0.42 ? 'top' : avg > 0.58 ? 'bottom' : (i % 2 === 0 ? 'bottom' : 'top');
+    });
+    ['top', 'bottom'].forEach(function (side) {
+      longEdges.filter(function (e) { return e.channel === side; })
+        .sort(function (a, b) {
+          return Math.abs(a.to.depth - a.from.depth) - Math.abs(b.to.depth - b.from.depth);
+        })
+        .forEach(function (e, i) { e.channelLane = i; });
     });
     var topLanes = longEdges.filter(function (e) { return e.channel === 'top'; }).length;
     var bottomLanes = longEdges.length - topLanes;
     var topPad = PAD + topLanes * 20;
     var bottomPad = PAD + bottomLanes * 20;
 
+    /* Largeur de chaque couloir entre colonnes, adaptée au nombre de
+       segments verticaux qui doivent y passer (flèches adjacentes +
+       montées/descentes des arêtes longues) : chaque segment a sa voie,
+       espacée d'au moins ~12 px, au lieu de se superposer. */
+    var gapVerticals = [];
+    g.edges.forEach(function (e) {
+      if (e.to.depth - e.from.depth === 1) {
+        gapVerticals[e.from.depth] = (gapVerticals[e.from.depth] || 0) + 1;
+      } else {
+        if (e.from.depth < g.maxDepth)
+          gapVerticals[e.from.depth] = (gapVerticals[e.from.depth] || 0) + 1;
+        if (e.to.depth > 0)
+          gapVerticals[e.to.depth - 1] = (gapVerticals[e.to.depth - 1] || 0) + 1;
+      }
+    });
+    var gapW = [], colX = [PAD];
+    for (var gd = 0; gd < g.maxDepth; gd++) {
+      var nv = gapVerticals[gd] || 0;
+      gapW[gd] = Math.max(COL_GAP, Math.min(330, 36 + nv * 11));
+      colX[gd + 1] = colX[gd] + BOX_W + gapW[gd];
+    }
+    g.colX = colX; g.gapW = gapW; g.topPad = topPad;
+
     var maxRows = cols.reduce(function (m, c) { return Math.max(m, c ? c.length : 0); }, 1);
     var contentH = maxRows * BOX_H + (maxRows - 1) * ROW_GAP;
+    g.contentBottom = topPad + contentH;
     var height = topPad + contentH + bottomPad;
     cols.forEach(function (col, d) {
       if (!col) return;
       var colH = col.length * BOX_H + (col.length - 1) * ROW_GAP;
       var y0 = topPad + (contentH - colH) / 2;
       col.forEach(function (n, i) {
-        n.x = PAD + d * (BOX_W + COL_GAP);
+        n.x = colX[d];
         n.y = y0 + i * (BOX_H + ROW_GAP);
         n.autoX = n.x; n.autoY = n.y; n.custom = false;
       });
     });
-    var width = PAD * 2 + (g.maxDepth + 1) * BOX_W + g.maxDepth * COL_GAP;
+    var width = colX[g.maxDepth] + BOX_W + PAD;
     return { width: width, height: height, topPad: topPad, bottomPad: bottomPad };
   }
   function bary(node, g, useIncoming) {
@@ -505,6 +573,16 @@
     var hint = document.createElement('span');
     hint.className = 'hint'; hint.textContent = ctx.t('diagramHint');
     toolbar.appendChild(hint);
+    var chainLegendEl = document.createElement('span');
+    chainLegendEl.className = 'diagram-chain-legend';
+    chainLegendEl.style.display = 'none';
+    toolbar.appendChild(chainLegendEl);
+    var chainResetEl = document.createElement('button');
+    chainResetEl.className = 'btn btn-small btn-ghost diagram-chain-reset';
+    chainResetEl.textContent = ctx.t('chainHighlightReset');
+    chainResetEl.style.display = 'none';
+    chainResetEl.addEventListener('click', function () { clearHighlight(); });
+    toolbar.appendChild(chainResetEl);
     var btns = document.createElement('span'); btns.className = 'diagram-btns';
     [['−', ctx.t('zoomOut'), 1 / 1.25], ['+', ctx.t('zoomIn'), 1.25]].forEach(function (b) {
       var btn = document.createElement('button');
@@ -595,23 +673,59 @@
     el('path', { d: 'M0,0 L10,5 L0,10 z', 'class': 'diagram-arrowhead' }, marker);
     var world = el('g', null, svg);
 
-    /* Voies verticales décalées + couloirs, assignés une fois d'après la
-       structure ; le tracé lui-même est recalculé à chaque déplacement. */
-    g.edges.forEach(function (e, i) {
-      if (!e.channel) { e.channel = i % 2 === 0 ? 'bottom' : 'top'; e.channelLane = Math.floor(i / 2) % 3; }
-    });
-    var gapEdges = {};
-    g.edges.forEach(function (e) {
-      if (e.to.depth - e.from.depth === 1)
-        (gapEdges[e.from.depth] = gapEdges[e.from.depth] || []).push(e);
-    });
-    Object.keys(gapEdges).forEach(function (d) {
-      var list = gapEdges[d];
-      list.forEach(function (e, i) {
-        e.laneOffset = list.length > 1 ? (i - (list.length - 1) / 2) * 22 : 0;
-        e.laneOffset = Math.max(-34, Math.min(34, e.laneOffset));
+    /* Lecture guidée : chaîne complète d'un bloc mise en évidence
+       (survol souris, ou appui long / sélection au doigt), reste estompé.
+       Le clic court garde le panneau boost, le glisser déplace le bloc. */
+    var highlight = { hover: null, pinned: null };
+    function chainOf(key) {
+      var nodes = {}, edgeSet = [];
+      nodes[key] = true;
+      function walk(start, map, next) {
+        var seen = {}, queue = [start];
+        seen[start] = true;
+        while (queue.length) {
+          var cur = queue.shift();
+          (map[cur] || []).forEach(function (e) {
+            edgeSet.push(e);
+            var other = next(e);
+            if (!seen[other.key]) { seen[other.key] = true; nodes[other.key] = true; queue.push(other.key); }
+          });
+        }
+      }
+      walk(key, g.incoming, function (e) { return e.from; });
+      walk(key, g.outgoing, function (e) { return e.to; });
+      return { nodes: nodes, edges: edgeSet };
+    }
+    var chainLegend = chainLegendEl, chainResetBtn = chainResetEl;
+    function applyHighlight() {
+      var key = highlight.pinned || highlight.hover;
+      var chain = key ? chainOf(key) : null;
+      viewport.classList[key ? 'add' : 'remove']('has-highlight');
+      g.nodes.forEach(function (n) {
+        if (!n.el) return;
+        var on = !chain || !!chain.nodes[n.key];
+        n.el.classList[on ? 'add' : 'remove']('is-chain');
+        n.el.classList[on ? 'remove' : 'add']('is-dim');
+        n.el.classList[n.key === key ? 'add' : 'remove']('is-selected');
       });
-    });
+      g.edges.forEach(function (e) {
+        var on = !chain || chain.edges.indexOf(e) >= 0;
+        [e.el, e.labelEl].forEach(function (elm) {
+          if (!elm) return;
+          elm.classList[on ? 'add' : 'remove']('is-chain');
+          elm.classList[on ? 'remove' : 'add']('is-dim');
+        });
+      });
+      if (chainLegend) {
+        var node = key && g.nodes.filter(function (n) { return n.key === key; })[0];
+        chainLegend.textContent = node ? ctx.t('chainHighlight', { name: node.name }) : '';
+        chainLegend.style.display = node ? '' : 'none';
+      }
+      if (chainResetBtn) chainResetBtn.style.display = key ? '' : 'none';
+    }
+    function clearHighlight() {
+      highlight.hover = null; highlight.pinned = null; applyHighlight();
+    }
 
     var edgeLayer = el('g', { 'class': 'diagram-edges' }, world);
     var labelLayer = el('g', { 'class': 'diagram-labels' }, world);
@@ -634,31 +748,74 @@
         inEdges[k].slice().sort(function (a, b) { return a.from.y - b.from.y; })
           .forEach(function (e, i) { e.y2 = e.to.y + BOX_H * (i + 1) / (inEdges[k].length + 1); });
       });
-      var labels = [];
+      /* Routage en couloirs : chaque segment vertical (coude d'une flèche
+         adjacente, montée/descente d'une arête longue) reçoit sa PROPRE
+         voie X dans le couloir entre colonnes, ordonnée selon la hauteur
+         visée pour limiter les croisements. Avant, les voies étaient
+         écrêtées à ±34 px : sur les grosses usines, des dizaines de
+         segments se superposaient exactement. */
+      var verticals = {}; /* gap -> [{edge, kind, midY, xMin, xMax}] */
+      function addVertical(gap, edge, kind, yA, yB, xMin, xMax) {
+        if (gap < 0 || gap >= g.maxDepth) {
+          edge[kind] = Math.max(xMin, Math.min(xMax, (xMin + xMax) / 2));
+          return;
+        }
+        (verticals[gap] = verticals[gap] || []).push({
+          edge: edge, kind: kind, midY: (yA + yB) / 2, xMin: xMin, xMax: xMax
+        });
+      }
       g.edges.forEach(function (e) {
         var x1 = e.from.x + BOX_W, y1 = e.y1;
         var x2 = e.to.x, y2 = e.y2;
+        e.adjacent = x2 - x1 >= 70 && e.to.depth - e.from.depth === 1;
+        if (e.adjacent) {
+          addVertical(e.from.depth, e, 'midX', y1, y2, x1 + 14, x2 - 14);
+        } else {
+          var lane = e.channelLane || 0;
+          /* Voie horizontale absolue (une par arête, jamais deux sur la
+             même ligne) : relative aux boîtes, deux voies différentes
+             pouvaient retomber exactement l'une sur l'autre. */
+          e.cy = e.channel === 'top'
+            ? g.topPad - 26 - lane * 20
+            : g.contentBottom + 26 + lane * 20;
+          addVertical(e.from.depth, e, 'ax', y1, e.cy, x1 + 14, x1 + 400);
+          addVertical(e.to.depth - 1, e, 'bx', y2, e.cy, x2 - 400, x2 - 14);
+        }
+      });
+      Object.keys(verticals).forEach(function (gapKey) {
+        var gap = +gapKey;
+        var list = verticals[gap].sort(function (a, b) { return a.midY - b.midY; });
+        var left = g.colX[gap] + BOX_W + 12;
+        var right = g.colX[gap + 1] - 12;
+        var n = list.length;
+        var step = n > 1 ? Math.min(24, (right - left) / (n + 1)) : 0;
+        var startX = (left + right) / 2 - step * (n - 1) / 2;
+        list.forEach(function (v, i) {
+          var x = n > 1 ? startX + i * step : (left + right) / 2;
+          v.edge[v.kind] = Math.max(v.xMin, Math.min(v.xMax, x));
+          /* Micro-décalage vertical des ancrages : deux flèches de blocs
+             alignés ne partent plus exactement sur la même ligne. */
+          if (v.kind !== 'bx') v.edge.anchorShift = ((i % 5) - 2) * 2.5;
+        });
+      });
+      var labels = [];
+      g.edges.forEach(function (e) {
+        var x1 = e.from.x + BOX_W, y1 = e.y1 + (e.anchorShift || 0);
+        var x2 = e.to.x, y2 = e.y2 + (e.anchorShift || 0);
         var d, lx, ly;
-        if (x2 - x1 >= 70 && e.to.depth - e.from.depth === 1) {
-          /* Sens normal : coude orthogonal dans le couloir entre boîtes. */
-          var midX = (x1 + x2) / 2 + (e.laneOffset || 0);
-          midX = Math.max(x1 + 18, Math.min(x2 - 18, midX));
-          d = 'M' + x1 + ',' + y1 + ' H' + midX + ' V' + y2 + ' H' + x2;
-          lx = Math.max(x1 + 38, Math.min(x2 - 38, midX));
+        if (e.adjacent) {
+          d = 'M' + x1 + ',' + y1 + ' H' + e.midX + ' V' + y2 + ' H' + x2;
+          lx = Math.max(x1 + 38, Math.min(x2 - 38, e.midX));
           ly = (y1 + y2) / 2;
         } else {
-          /* Retour / chevauchement horizontal : couloir au-dessus ou en
-             dessous des deux boîtes, toujours en angles droits. */
-          var lane = e.channelLane || 0;
-          var cy = e.channel === 'top'
-            ? Math.min(e.from.y, e.to.y) - 46 - lane * 20
-            : Math.max(e.from.y, e.to.y) + BOX_H + 46 + lane * 20;
-          var ax = x1 + 36, bx = x2 - 36;
-          d = 'M' + x1 + ',' + y1 + ' H' + ax + ' V' + cy + ' H' + bx + ' V' + y2 + ' H' + x2;
-          lx = (ax + bx) / 2; ly = cy;
+          d = 'M' + x1 + ',' + y1 + ' H' + e.ax + ' V' + e.cy + ' H' + e.bx + ' V' + y2 + ' H' + x2;
+          lx = (e.ax + e.bx) / 2; ly = e.cy;
         }
-        el('path', { d: d, 'class': 'diagram-edge', 'marker-end': 'url(#dg-arrow)' }, edgeLayer);
-        labels.push({ x: lx, y: ly, ax: lx, ay: ly, text: e.label, title: e.itemName });
+        e.el = el('path', {
+          d: d, 'class': 'diagram-edge', 'marker-end': 'url(#dg-arrow)',
+          'data-from': e.from.key, 'data-to': e.to.key
+        }, edgeLayer);
+        labels.push({ x: lx, y: ly, ax: lx, ay: ly, text: e.label, title: e.itemName, edge: e });
       });
       /* Étiquettes de débit : aucun chevauchement avec les boîtes ni entre elles. */
       var boxes = g.nodes.map(function (n) {
@@ -690,10 +847,12 @@
         if (Math.abs(l.y - l.ay) > 26)
           el('path', { d: 'M' + l.ax + ',' + l.ay + ' V' + l.y, 'class': 'diagram-label-leader' }, labelLayer);
         var grp = el('g', { 'class': 'diagram-label' }, labelLayer);
+        if (l.edge) l.edge.labelEl = grp;
         var title = el('title', null, grp); title.textContent = l.title;
         el('rect', { x: l.x - l.w / 2, y: l.y - l.h / 2, width: l.w, height: l.h, rx: 4 }, grp);
         txt(grp, l.x, l.y + 4, l.text, '', 'middle');
       });
+      applyHighlight();
     }
     redrawEdges();
 
@@ -755,6 +914,8 @@
       }
     });
 
+    applyHighlight();
+
     /* --- Zoom / pan --- */
     var view = { x: 0, y: 0, k: 1 };
     function apply() {
@@ -814,7 +975,7 @@
       var r = viewport.getBoundingClientRect();
       zoomBy(ev.deltaY < 0 ? 1.12 : 1 / 1.12, ev.clientX - r.left, ev.clientY - r.top);
     }, { passive: false });
-    var pointers = {}, pinchDist = 0, last = null;
+    var pointers = {}, pinchDist = 0, last = null, panStart = null;
     var nodeDrag = null, redrawQueued = false;
     function queueRedraw() {
       if (redrawQueued) return;
@@ -838,20 +999,42 @@
         var node = nodeFromEvent(ev);
         if (node) {
           /* Drag sur un bloc : il bouge, le fond ne pan pas. */
-          nodeDrag = { node: node, id: ev.pointerId, startX: ev.clientX, startY: ev.clientY, origX: node.x, origY: node.y, moved: false };
+          nodeDrag = { node: node, id: ev.pointerId, startX: ev.clientX, startY: ev.clientY, origX: node.x, origY: node.y, moved: false, longPressed: false };
+          /* Appui long sans bouger : chaîne du bloc épinglée en évidence
+             (le relâchement n'ouvrira pas le panneau boost). */
+          nodeDrag.pressTimer = setTimeout(function () {
+            if (nodeDrag && !nodeDrag.moved) {
+              nodeDrag.longPressed = true;
+              highlight.pinned = node.key;
+              applyHighlight();
+            }
+          }, 500);
           node.el.classList.add('is-dragging');
           nodeLayer.appendChild(node.el); /* au premier plan */
           last = null;
           return;
         }
+        panStart = { x: ev.clientX, y: ev.clientY, moved: false };
       } else if (nodeDrag) {
         /* Deuxième doigt : on bascule en pinch zoom, drag annulé proprement. */
+        clearTimeout(nodeDrag.pressTimer);
         nodeDrag.node.el.classList.remove('is-dragging');
         if (nodeDrag.moved) notifyPositions();
         nodeDrag = null;
       }
       last = { x: ev.clientX, y: ev.clientY };
       viewport.classList.add('is-panning');
+    });
+    /* Survol souris : aperçu de la chaîne, sans épingler. */
+    viewport.addEventListener('pointerover', function (ev) {
+      if (ev.pointerType && ev.pointerType !== 'mouse') return;
+      if (highlight.pinned) return;
+      var node = nodeFromEvent(ev);
+      var key = node ? node.key : null;
+      if (key !== highlight.hover) { highlight.hover = key; applyHighlight(); }
+    });
+    viewport.addEventListener('pointerleave', function () {
+      if (highlight.hover) { highlight.hover = null; applyHighlight(); }
     });
     viewport.addEventListener('pointermove', function (ev) {
       if (!pointers[ev.pointerId]) return;
@@ -870,8 +1053,10 @@
            Le bloc ne bouge pas avant le seuil, pour qu'un clic un peu
            tremblé ne décale pas le schéma. */
         if (!nodeDrag.moved &&
-            Math.hypot(ev.clientX - nodeDrag.startX, ev.clientY - nodeDrag.startY) > 6)
+            Math.hypot(ev.clientX - nodeDrag.startX, ev.clientY - nodeDrag.startY) > 6) {
           nodeDrag.moved = true;
+          clearTimeout(nodeDrag.pressTimer);
+        }
         if (nodeDrag.moved) {
           var dx = (ev.clientX - nodeDrag.startX) / view.k;
           var dy = (ev.clientY - nodeDrag.startY) / view.k;
@@ -882,6 +1067,8 @@
           queueRedraw();
         }
       } else if (last) {
+        if (panStart && Math.hypot(ev.clientX - panStart.x, ev.clientY - panStart.y) > 6)
+          panStart.moved = true;
         view.x += ev.clientX - last.x; view.y += ev.clientY - last.y;
         last = { x: ev.clientX, y: ev.clientY }; apply();
       }
@@ -890,9 +1077,11 @@
       delete pointers[ev.pointerId];
       if (nodeDrag && ev.pointerId === nodeDrag.id) {
         var drag = nodeDrag;
+        clearTimeout(drag.pressTimer);
         drag.node.el.classList.remove('is-dragging');
         redrawEdges();
         if (drag.moved) notifyPositions();
+        else if (drag.longPressed) { /* chaîne épinglée, pas de panneau boost */ }
         else if (ev.type === 'pointerup' && ctx && typeof ctx.onNodeClick === 'function' &&
                  drag.node.machines != null && drag.node.machines > 0) {
           /* Tap / clic sur un bloc machine ou extracteur : boost du bloc.
@@ -906,8 +1095,11 @@
           }, ev.clientX, ev.clientY);
         }
         nodeDrag = null;
+      } else if (panStart && ev.type === 'pointerup' && !panStart.moved && highlight.pinned) {
+        /* Clic / tap dans le vide : retour à la vue normale. */
+        clearHighlight();
       }
-      if (!Object.keys(pointers).length) { last = null; pinchDist = 0; viewport.classList.remove('is-panning'); }
+      if (!Object.keys(pointers).length) { last = null; pinchDist = 0; panStart = null; viewport.classList.remove('is-panning'); }
       else last = null;
     }
     viewport.addEventListener('pointerup', endPointer);
