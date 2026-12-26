@@ -88,10 +88,10 @@ test('CSS : libellé au-dessus, champ large, bouton pleine largeur', () => {
     'ancienne ligne écrasante abandonnée');
 });
 
-test('cache-busting 20261225k + sentinelles nouvelles', () => {
+test('cache-busting 20261226a + sentinelles nouvelles', () => {
   const html = read('public/index.html');
-  assert.ok(html.includes("var V = '20261225k'"));
-  assert.ok(html.includes('css/app.css?v=20261225k'));
+  assert.ok(html.includes("var V = '20261226a'"));
+  assert.ok(html.includes('css/app.css?v=20261226a'));
   assert.ok(html.includes('machinesBuildUsage'), 'sentinelle nouvelle clé');
   assert.ok(html.includes('cleanNum'), 'sentinelle cleanNum');
 });

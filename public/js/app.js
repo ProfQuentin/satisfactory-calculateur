@@ -1496,6 +1496,7 @@
       t('unlockedCount', { a: state.altUnlocked.length, b: ALT.length }) +
       ' · ' + t('shownCount', { n: list.length }) +
       (usable !== ALT.length ? ' · ' + fmt(usable, 0) + ' / ' + fmt(ALT.length, 0) + ' ⚙' : '');
+    renderAltBulk(list);
     var box = $('#alt-list');
     box.innerHTML = '';
     if (!ALT.length) { box.appendChild(h('p', 'empty-state', t('noData'))); return; }
@@ -1544,6 +1545,39 @@
       box.appendChild(section);
     });
   }
+  /* Tout cocher / décocher : agit sur les recettes AFFICHÉES (recherche
+     respectée), libellé avec le nombre pour que ce soit sans ambiguïté.
+     Confirmation avant de décocher en masse (>= 5) : progression longue
+     à recocher un par un. */
+  function renderAltBulk(list) {
+    var wrap = $('#alt-bulk');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    var toCheck = list.filter(function (r) { return state.altUnlocked.indexOf(r.id) < 0; });
+    var toUncheck = list.filter(function (r) { return state.altUnlocked.indexOf(r.id) >= 0; });
+    var checkBtn = h('button', 'btn btn-small', t('selectAllShown', { n: fmt(toCheck.length, 0) }));
+    checkBtn.disabled = !toCheck.length;
+    checkBtn.addEventListener('click', function () {
+      toCheck.forEach(function (r) { state.altUnlocked.push(r.id); });
+      stateChanged(); renderAlt(); recalc();
+      toast(t('altBulkChecked', { n: fmt(toCheck.length, 0) }));
+    });
+    var uncheckBtn = h('button', 'btn btn-small btn-ghost', t('deselectAllShown', { n: fmt(toUncheck.length, 0) }));
+    uncheckBtn.disabled = !toUncheck.length;
+    uncheckBtn.addEventListener('click', function () {
+      if (toUncheck.length >= 5 &&
+          !window.confirm(t('confirmUncheckAlt', { n: fmt(toUncheck.length, 0) }))) return;
+      var removed = {};
+      toUncheck.forEach(function (r) { removed[r.id] = true; });
+      state.altUnlocked = state.altUnlocked.filter(function (id) { return !removed[id]; });
+      Object.keys(options.recipeChoices).forEach(function (itemId) {
+        if (removed[options.recipeChoices[itemId]]) delete options.recipeChoices[itemId];
+      });
+      stateChanged(); renderAlt(); recalc();
+      toast(t('altBulkUnchecked', { n: fmt(toUncheck.length, 0) }));
+    });
+    wrap.appendChild(checkBtn); wrap.appendChild(uncheckBtn);
+  }
   function renderAltCountersOnly() {
     var usable = ALT.filter(function (r) { return r.usableInCalc; }).length;
     var shown = $$('.alt-card').length;
@@ -1576,9 +1610,14 @@
   /* ================= Carte ================= */
   function renderMap() {
     window.MapView.render($('#map-wrap'), WORLD, {
-      t: t, fmt: fmt, localName: localName, state: state, itemName: itemName,
+      t: t, fmt: fmt, localName: localName, state: state, itemName: itemName, toast: toast,
       onCollectible: function (key, value) {
         state.collectibles[key] = value;
+        stateChanged();
+      },
+      onCollectiblesBulk: function (collected, counters) {
+        state.collected = collected;
+        Object.keys(counters).forEach(function (k) { state.collectibles[k] = counters[k]; });
         stateChanged();
       },
       onMarkerCollected: function (key, id, collected) {

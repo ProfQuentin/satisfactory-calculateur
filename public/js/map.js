@@ -167,6 +167,26 @@
     filtersWrap.appendChild(filters);
     var layerState = {};   /* key -> {on, group, purityFilter} */
     var purityOn = [true, true, true];
+    var purityCbs = [];
+    /* Tout afficher / tout masquer : couches + puretés d'un coup.
+       Affichage seulement (rien n'est sauvegardé), donc pas de
+       confirmation. « Masquer les collectés » reste un réglage à part. */
+    var filterBulk = h('div', 'bulk-actions map-filter-bulk');
+    var showAllBtn = h('button', 'btn btn-small', ctx.t('showAllLayers'));
+    var hideAllBtn = h('button', 'btn btn-small btn-ghost', ctx.t('hideAllLayers'));
+    function setAllLayers(on) {
+      Object.keys(layerState).forEach(function (k) {
+        layerState[k].on = on;
+        if (layerState[k].checkbox) layerState[k].checkbox.checked = on;
+      });
+      purityOn = [on, on, on];
+      purityCbs.forEach(function (cb) { cb.checked = on; });
+      refreshMarkers();
+    }
+    showAllBtn.addEventListener('click', function () { setAllLayers(true); });
+    hideAllBtn.addEventListener('click', function () { setAllLayers(false); });
+    filterBulk.appendChild(showAllBtn); filterBulk.appendChild(hideAllBtn);
+    filtersWrap.appendChild(filterBulk);
     var hideCollected = false;
     function filterGroup(titleKey) {
       var box = h('div', 'map-filter-group');
@@ -202,6 +222,7 @@
       var cb = document.createElement('input');
       cb.type = 'checkbox'; cb.checked = true;
       cb.addEventListener('change', function () { purityOn[i] = cb.checked; refreshMarkers(); });
+      purityCbs.push(cb);
       lab.appendChild(cb); lab.appendChild(h('span', null, ctx.t(p)));
       purityList.appendChild(lab);
     });
@@ -508,6 +529,62 @@
     /* --- Compteurs collectibles --- */
     var countersBox = h('div', 'panel');
     countersBox.appendChild(h('h2', 'sub-title', ctx.t('collectibles')));
+    /* Tout marquer / tout décocher les collectibles : global ici, et par
+       type sur chaque carte. Décocher efface une progression longue à
+       refaire : confirmation dès qu'un compteur est > 0. Sauvegarde en
+       une fois via ctx.onCollectiblesBulk (compte/local comme le reste). */
+    var collectIds = {};
+    COLLECT_LAYERS.forEach(function (l) {
+      collectIds[l[1]] = collectIds[l[1]] || [];
+      (MAP.layers[l[0]] || []).forEach(function (d) { if (d[3]) collectIds[l[1]].push(d[3]); });
+    });
+    var bulkStateRefreshers = [];
+    function refreshBulkStates() { bulkStateRefreshers.forEach(function (f) { f(); }); }
+    function setCollectibles(key, on) {
+      var keys = key ? [key] : defs.map(function (d) { return d.key; });
+      if (!on) {
+        var current = keys.reduce(function (sum, k) {
+          return sum + (parseInt(ctx.state.collectibles[k], 10) || 0);
+        }, 0);
+        if (current > 0 && !window.confirm(
+            ctx.t('confirmUncheckCollectibles', { n: ctx.fmt(current, 0) }))) return;
+      }
+      var collected = Object.assign({}, ctx.state.collected);
+      var counters = {};
+      keys.forEach(function (k) {
+        var def = defs.filter(function (d) { return d.key === k; })[0];
+        (collectIds[k] || []).forEach(function (id) {
+          if (on) collected[id] = true; else delete collected[id];
+        });
+        counters[k] = on ? (def ? def.total : (collectIds[k] || []).length) : 0;
+      });
+      if (ctx.onCollectiblesBulk) ctx.onCollectiblesBulk(collected, counters);
+      else {
+        ctx.state.collected = collected;
+        Object.keys(counters).forEach(function (k) { ctx.state.collectibles[k] = counters[k]; });
+      }
+      refreshMarkers();
+      counterRefreshers.forEach(function (f) { f(); });
+      refreshBulkStates();
+      if (ctx.toast) ctx.toast(ctx.t('collectiblesBulkDone'));
+    }
+    var collBulk = h('div', 'bulk-actions');
+    var markAllBtn = h('button', 'btn btn-small', ctx.t('markAllCollected'));
+    var unmarkAllBtn = h('button', 'btn btn-small btn-ghost', ctx.t('unmarkAllCollected'));
+    markAllBtn.addEventListener('click', function () { setCollectibles(null, true); });
+    unmarkAllBtn.addEventListener('click', function () { setCollectibles(null, false); });
+    collBulk.appendChild(markAllBtn); collBulk.appendChild(unmarkAllBtn);
+    countersBox.appendChild(collBulk);
+    bulkStateRefreshers.push(function () {
+      var allFull = defs.every(function (d) {
+        return (parseInt(ctx.state.collectibles[d.key], 10) || 0) >= d.total;
+      });
+      var any = defs.some(function (d) {
+        return (parseInt(ctx.state.collectibles[d.key], 10) || 0) > 0;
+      });
+      markAllBtn.disabled = allFull;
+      unmarkAllBtn.disabled = !any;
+    });
     var grid = h('div', 'collectibles-grid');
     var counterRefreshers = [];
     defs.forEach(function (def) {
@@ -532,17 +609,33 @@
         card.classList.toggle('is-complete', def.total > 0 && value >= def.total);
         if (notify) ctx.onCollectible(def.key, value);
       }
-      minus.addEventListener('click', function () { refresh(value - 1, true); });
-      plus.addEventListener('click', function () { refresh(value + 1, true); });
-      input.addEventListener('change', function () { refresh(parseInt(input.value, 10) || 0, true); });
+      minus.addEventListener('click', function () { refresh(value - 1, true); refreshBulkStates(); });
+      plus.addEventListener('click', function () { refresh(value + 1, true); refreshBulkStates(); });
+      input.addEventListener('change', function () { refresh(parseInt(input.value, 10) || 0, true); refreshBulkStates(); });
       line.appendChild(minus); line.appendChild(input); line.appendChild(totalSpan); line.appendChild(plus);
       info.appendChild(line); info.appendChild(bar);
+      var cardBulk = h('div', 'bulk-actions bulk-actions-card');
+      var cardAll = h('button', 'btn btn-small btn-ghost', ctx.t('selectAll'));
+      var cardNone = h('button', 'btn btn-small btn-ghost', ctx.t('deselectAll'));
+      cardAll.addEventListener('click', function () { setCollectibles(def.key, true); });
+      cardNone.addEventListener('click', function () { setCollectibles(def.key, false); });
+      cardBulk.appendChild(cardAll); cardBulk.appendChild(cardNone);
+      info.appendChild(cardBulk);
+      bulkStateRefreshers.push(function () {
+        var v = parseInt(ctx.state.collectibles[def.key], 10) || 0;
+        cardAll.disabled = v >= def.total;
+        cardNone.disabled = v <= 0;
+      });
       card.appendChild(info);
       grid.appendChild(card);
       refresh(value, false);
       counterRefreshers.push(function () { refresh(ctx.state.collectibles[def.key] || 0, false); });
     });
-    window.__satRefreshCounters = function () { counterRefreshers.forEach(function (f) { f(); }); };
+    window.__satRefreshCounters = function () {
+      counterRefreshers.forEach(function (f) { f(); });
+      refreshBulkStates();
+    };
+    refreshBulkStates();
     countersBox.appendChild(grid);
     container.appendChild(countersBox);
 

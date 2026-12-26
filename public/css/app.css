@@ -252,6 +252,12 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .toolbar { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
 .toolbar input[type="search"] { flex: 1; min-width: 200px; }
 .counters { color: var(--accent); font-weight: 700; }
+.bulk-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 .8rem; }
+.bulk-actions .btn { min-height: 2.2rem; }
+.bulk-actions-card { margin: .1rem 0 0; }
+.bulk-actions-card .btn { min-height: 1.9rem; padding: .2rem .55rem; font-size: .82rem; }
+.map-filter-bulk { margin: .6rem 0 0; }
+.collectibles-grid + .bulk-actions { margin-top: .8rem; }
 .check-label { display: inline-flex; align-items: center; gap: .45rem; cursor: pointer; }
 .check-label input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
 .badge {

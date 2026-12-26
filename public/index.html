@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link id="app-css" rel="stylesheet" href="css/app.css?v=20261225k">
+<link id="app-css" rel="stylesheet" href="css/app.css?v=20261226a">
 </head>
 <body>
 
@@ -199,6 +199,7 @@
       <input id="alt-search" type="search" data-i18n-ph="searchRecipe" placeholder="Rechercher une recette…">
       <span id="alt-counters" class="counters"></span>
     </div>
+    <div id="alt-bulk" class="bulk-actions"></div>
     <div id="alt-list"></div>
     <h2 class="sub-title" data-i18n="materialsGallery">Galerie des matériaux</h2>
     <div class="toolbar">
@@ -319,7 +320,7 @@
 <script>
 (function () {
   'use strict';
-  var V = '20261225k';
+  var V = '20261226a';
   var FILES = [
     'js/data-items.js', 'js/data-recipes.js', 'js/data-alt.js',
     'js/data-world.js', 'js/data-map.js', 'js/data-guide.js',
@@ -358,6 +359,7 @@
           i18n.t('fullscreen') === 'fullscreen' ||
           i18n.t('machinesBuildUsage') === 'machinesBuildUsage' ||
           i18n.t('machinesToBuildShort') === 'machinesToBuildShort' ||
+          i18n.t('selectAllShown') === 'selectAllShown' ||
           typeof i18n.cleanNum !== 'function') return false;
       var eng = window.SAT_ENGINE;
       if (!eng || typeof eng.calculateInverse !== 'function' ||
