@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link id="app-css" rel="stylesheet" href="css/app.css?v=20261226b">
+<link id="app-css" rel="stylesheet" href="css/app.css?v=20261226c">
 </head>
 <body>
 
@@ -320,7 +320,7 @@
 <script>
 (function () {
   'use strict';
-  var V = '20261226b';
+  var V = '20261226c';
   var FILES = [
     'js/data-items.js', 'js/data-recipes.js', 'js/data-alt.js',
     'js/data-world.js', 'js/data-map.js', 'js/data-guide.js',
@@ -329,8 +329,10 @@
     'js/assistant.js'
   ];
   /* Fichiers rechargeables sans danger (IIFE qui réassignent leurs
-     globales). Les fichiers data déclarent des const : jamais rechargés. */
+     globales ; data-world.js déclare un var exprès). Les autres fichiers
+     data déclarent des const : jamais rechargés. */
   var REPAIR = [
+    'js/data-world.js',
     'js/engine.js', 'js/settings.js', 'js/share.js', 'js/news-popup.js',
     'js/i18n.js', 'js/fullscreen.js', 'js/diagram.js', 'js/map.js',
     'js/assistant.js'
@@ -367,6 +369,12 @@
           typeof eng.calculateFromNode !== 'function' ||
           typeof eng.extractionInfo !== 'function') return false;
       if (!window.SAT_ASSISTANT || !window.FullscreenView || !window.Diagram) return false;
+      /* Sentinelle succès FR officiels (26/12) : ancien data-world en cache
+         = descriptions anglaises, on le recharge frais. */
+      var ach = (typeof SAT_WORLD !== 'undefined' && SAT_WORLD.achievements &&
+                 SAT_WORLD.achievements.ps5 && SAT_WORLD.achievements.ps5[0]) || null;
+      if (!ach || !ach.name || ach.name.fr !== 'Performance remarquable' ||
+          !ach.description || !ach.description.fr) return false;
       var st = window.SAT_SETTINGS;
       if (!st || !st.sanitizeSettings({ calcMode: 'inverse' }) ||
           st.sanitizeSettings({ calcMode: 'inverse' }).calcMode !== 'inverse') return false;

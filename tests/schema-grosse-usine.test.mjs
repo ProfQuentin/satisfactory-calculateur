@@ -188,10 +188,10 @@ await test('export blueprint : aucune classe d’estompage dans le CSS d’expor
   assert.ok(!bp.includes('is-dim') && !bp.includes('is-chain'), 'blueprint toujours en vue normale complète');
 });
 
-await test('cache-busting 20261226b + sentinelle chainHighlight', () => {
+await test('cache-busting 20261226c + sentinelle chainHighlight', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes("var V = '20261226b'"), 'chargeur version 20261226b');
-  assert.ok(html.includes('css/app.css?v=20261226b'), 'CSS version 20261226b');
+  assert.ok(html.includes("var V = '20261226c'"), 'chargeur version 20261226c');
+  assert.ok(html.includes('css/app.css?v=20261226c'), 'CSS version 20261226c');
   assert.ok(html.includes("i18n.t('chainHighlight')"), 'sentinelle nouvelle clé');
 });
 
