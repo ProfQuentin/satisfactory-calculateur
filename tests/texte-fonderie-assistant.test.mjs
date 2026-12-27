@@ -133,9 +133,9 @@ test('assistant : suggestions chiffres présentes, anciennes réponses intactes'
   assert.notEqual(steel.topic, 'numbers-pipe', steel.text);
 });
 
-test('cache-busting 20261227f + sentinelle diagramHelp', () => {
-  assert.ok(html.includes("var V = '20261227f'"), 'chargeur version c');
-  assert.ok(html.includes('css/app.css?v=20261227f'), 'CSS version c');
+test('cache-busting 20261227g + sentinelle diagramHelp', () => {
+  assert.ok(html.includes("var V = '20261227g'"), 'chargeur version c');
+  assert.ok(html.includes('css/app.css?v=20261227g'), 'CSS version c');
   assert.ok(html.includes("i18n.t('diagramHelp')"), 'sentinelle nouvelle clé');
 });
 

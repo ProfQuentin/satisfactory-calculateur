@@ -117,8 +117,11 @@ assert.ok(X && X.blueprintSvg, 'helpers export exposés');
 
 test('nom de fichier parlant, accents retirés', () => {
   assert.equal(
-    X.exportFilename([{ name: 'Plaque de fer renforcée', rate: 10 }]),
-    'satisfactory-plaque-de-fer-renforcee-10-min.png');
+    X.exportFilename([{ name: 'Plaque de fer renforcée', rate: 10 }], 'schema'),
+    'satisfactory-plaque-de-fer-renforcee-10-min-schema.png');
+  assert.equal(
+    X.exportFilename([{ name: 'Plaque de fer renforcée', rate: 10 }], 'infos'),
+    'satisfactory-plaque-de-fer-renforcee-10-min-infos.png');
   assert.equal(
     X.exportFilename([{ name: 'Rotor', rate: 5 }, { name: 'Moteur', rate: 2.5 }]),
     'satisfactory-rotor-5-min-et-moteur-2-5-min.png');
@@ -161,7 +164,7 @@ test('SVG blueprint: grille, cartouche, logo, coût, adresse', () => {
   assert.ok(built.width >= 1200 && built.height > 500, 'dimensions');
 });
 
-test('bouton Exporter en image dans la barre du schéma', () => {
+test('bouton Exporter en images dans la barre du schéma', () => {
   const items = { ore: { id: 'ore', category: 'raw' }, plate: { id: 'plate' } };
   const names = { ore: 'Minerai', plate: 'Plaque' };
   let toastMsg = null;
@@ -172,7 +175,7 @@ test('bouton Exporter en image dans la barre du schéma', () => {
     fmt: n => String(Math.round(n * 100) / 100),
     t: k => ({ perMin: '/min', mw: 'MW', rawMaterial: 'Brut', finalProduct: 'Final',
       diagramHint: 'hint', zoomIn: '+', zoomOut: '-', fitScreen: 'Ajuster',
-      resetLayout: 'Réinitialiser la disposition', exportImage: 'Exporter en image',
+      resetLayout: 'Réinitialiser la disposition', exportImages: 'Exporter en images',
       exportDone: 'OK', exportError: 'Échec export', totalPower: 'Puissance totale',
       factoryPlan: 'PLAN D’USINE', buildCost: 'Coût de construction',
       pickItemHint: 'Choisissez' }[k] || k),
@@ -192,7 +195,7 @@ test('bouton Exporter en image dans la barre du schéma', () => {
     totalPowerMW: 90
   }, ctx);
   const btn = container.findAll(e => e.tagName === 'button' &&
-    e.textContent.includes('Exporter en image'))[0];
+    e.textContent.includes('Exporter en images'))[0];
   assert.ok(btn, 'bouton export présent');
 });
 

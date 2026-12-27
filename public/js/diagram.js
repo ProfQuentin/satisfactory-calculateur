@@ -89,6 +89,11 @@
   }
 
   function normalize(result, ctx) {
+    /* Schéma (demande Quentin 27/12) : pas de boîtier bleu « surplus »
+       ni de flèche vers le vide ; les rejets sont listés en note sous le
+       schéma. Le Détail, lui, garde les nœuds surplus (normalize sans
+       cette option). */
+    var hideSurplus = !!(ctx && ctx.hideSurplusNodes);
     var rawNodes = (result && result.nodes) || [];
     var rawEdges = (result && result.edges) || [];
     var nodes = [], byKey = {};
@@ -139,6 +144,7 @@
       var from = byKey[re.from || re.source || re.fromId];
       var to = byKey[re.to || re.target || re.toId];
       if (!from || !to || from === to) return;
+      if (hideSurplus && (from.isSurplusOnly || to.isSurplusOnly)) return;
       var rate = num(re.rate != null ? re.rate : re.amount);
       var itemId = re.itemId || re.item || from.itemId;
       var kind = re.kind === 'byproduct' ? 'byproduct' : 'ingredient';
@@ -158,6 +164,7 @@
        bloc de l'objet (sortie étiquetée surplus, à évacuer sinon blocage). */
     nodes.forEach(function (n) {
       n.byproducts.forEach(function (b) {
+        if (hideSurplus) return; /* rejets en note sous le schéma, pas en flèche */
         if (!(b.surplus > 0.0005)) return;
         var target = byKey[b.itemId];
         if (!target || target === n) return;
@@ -167,6 +174,7 @@
           itemName: b.name });
       });
     });
+    if (hideSurplus) nodes = nodes.filter(function (n) { return !n.isSurplusOnly; });
     var incoming = {}, outgoing = {};
     nodes.forEach(function (n) { incoming[n.key] = []; outgoing[n.key] = []; });
     edges.forEach(function (e) { incoming[e.to.key].push(e); outgoing[e.from.key].push(e); });
@@ -369,14 +377,14 @@
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'plan';
   }
-  function exportFilename(plans) {
+  function exportFilename(plans, suffix) {
     var parts = (plans || []).filter(function (p) { return p && p.name; }).map(function (p) {
       var rate = p.rate != null ? '-' + String(parseFloat((Math.round(p.rate * 10000) / 10000).toFixed(4))).replace('.', '-') + '-min' : '';
       return slugify(p.name) + rate;
     });
     var base = 'satisfactory-' + (parts.length ? parts.join('-et-') : 'schema');
     if (base.length > 90) base = base.slice(0, 90).replace(/-+$/, '');
-    return base + '.png';
+    return base + (suffix ? '-' + suffix : '') + '.png';
   }
   /* Échelle nette (x2) plafonnée pour les gros schémas et Safari iOS. */
   function exportScale(w, h) {
@@ -599,12 +607,141 @@
     return { svg: s, width: width, height: height };
   }
 
+
+  /* Fiche d'informations (photo 2 de l'export) : même esprit blueprint,
+     sections en deux colonnes équilibrées, aucune hauteur devinée —
+     chaque rangée est mesurée avant d'être dessinée, donc pas de
+     chevauchement même sur les grosses usines.
+     o = { titleLines, subtitle, planLabel, dateLabel, logo,
+           sections: [{title, accent, items:[{name, detail, icon}]}],
+           notes: [..], siteAddress } */
+  function infoSvg(o) {
+    var width = 1600, PADX = 44, innerW = width - PADX * 2;
+    var colGap = 28, colW = (innerW - colGap) / 2;
+    var logoSize = o.logo ? 104 : 0;
+    var titleLines = [];
+    (o.titleLines || []).forEach(function (line) {
+      wrapLines(line, '700 27px system-ui, sans-serif', innerW - 36 - (logoSize ? logoSize + 18 : 0))
+        .forEach(function (l) { titleLines.push(l); });
+    });
+    if (!titleLines.length) titleLines = ['Satisfactory'];
+    var headerH = Math.max(40 + titleLines.length * 34 + (o.subtitle ? 30 : 8), logoSize ? logoSize + 24 : 0);
+    var topY = 28 + headerH + 26;
+    /* Mesure des sections. */
+    var sections = (o.sections || []).filter(function (sec) {
+      return sec && sec.items && sec.items.length;
+    }).map(function (sec) {
+      var rows = sec.items.map(function (it) {
+        var text = it.detail ? it.name + ' — ' + it.detail : it.name;
+        var lines = wrapLines(text, '600 16px system-ui, sans-serif', colW - 78);
+        return { icon: it.icon || null, lines: lines, h: Math.max(42, lines.length * 21 + 14) };
+      });
+      var h = 48 + rows.reduce(function (sum, r) { return sum + r.h; }, 0) + 12;
+      return { title: sec.title || '', accent: sec.accent || '#fa9549', rows: rows, h: h };
+    });
+    var cols = [[], []], colH = [0, 0];
+    sections.forEach(function (sec) {
+      var c = colH[0] <= colH[1] ? 0 : 1;
+      sec.x = PADX + c * (colW + colGap);
+      sec.y = topY + colH[c];
+      cols[c].push(sec);
+      colH[c] += sec.h + 20;
+    });
+    var bodyH = Math.max(colH[0], colH[1], 60);
+    var noteLines = [];
+    (o.notes || []).forEach(function (note) {
+      wrapLines(note, '13px system-ui, sans-serif', innerW - 8)
+        .forEach(function (l) { noteLines.push(l); });
+    });
+    var notesY = topY + bodyH + (noteLines.length ? 6 : 0);
+    var footerY = notesY + noteLines.length * 19 + 22;
+    var height = footerY + 46;
+    var s = '';
+    s += '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
+      '" viewBox="0 0 ' + width + ' ' + height + '">';
+    s += '<defs>'
+      + '<linearGradient id="bp-bg" x1="0" y1="0" x2="1" y2="1">'
+      + '<stop offset="0" stop-color="#27619f"/><stop offset="1" stop-color="#173f73"/></linearGradient>'
+      + '<pattern id="bp-grid" width="28" height="28" patternUnits="userSpaceOnUse">'
+      + '<path d="M28,0 H0 V28" fill="none" stroke="rgba(255,255,255,.13)" stroke-width="1"/>'
+      + '<path d="M14,9 V19 M9,14 H19" stroke="rgba(255,255,255,.28)" stroke-width="1"/></pattern>'
+      + '<pattern id="bp-grid-major" width="140" height="140" patternUnits="userSpaceOnUse">'
+      + '<path d="M140,0 H0 V140" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1"/></pattern>'
+      + '</defs>';
+    s += '<style>text { font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }</style>';
+    s += '<rect x="0" y="0" width="' + width + '" height="' + height + '" fill="url(#bp-bg)"/>';
+    s += '<rect x="0" y="0" width="' + width + '" height="' + height + '" fill="url(#bp-grid)"/>';
+    s += '<rect x="0" y="0" width="' + width + '" height="' + height + '" fill="url(#bp-grid-major)"/>';
+    s += '<rect x="14" y="14" width="' + (width - 28) + '" height="' + (height - 28) +
+      '" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="2"/>';
+    [[14, 14, 1, 1], [width - 14, 14, -1, 1], [14, height - 14, 1, -1], [width - 14, height - 14, -1, -1]]
+      .forEach(function (c) {
+        s += '<path d="M' + (c[0] + 34 * c[2]) + ',' + c[1] + ' H' + c[0] + ' V' + (c[1] + 34 * c[3]) +
+          '" fill="none" stroke="#ffffff" stroke-width="5"/>';
+      });
+    s += '<rect x="28" y="28" width="' + (width - 56) + '" height="' + headerH +
+      '" fill="rgba(10,35,70,.35)" stroke="#ffffff" stroke-width="2"/>';
+    s += '<rect x="28" y="28" width="8" height="' + headerH + '" fill="#fa9549"/>';
+    s += '<text x="54" y="58" fill="rgba(255,255,255,.75)" font-size="13" font-weight="700" letter-spacing="4">' +
+      escXml(o.planLabel || 'INFOS') + '</text>';
+    if (o.dateLabel)
+      s += '<text x="' + (width - 54 - (logoSize ? logoSize + 16 : 0)) + '" y="58" text-anchor="end" fill="rgba(255,255,255,.75)" font-size="13">' +
+        escXml(o.dateLabel) + '</text>';
+    if (o.logo) {
+      var logoX = width - 28 - 12 - logoSize, logoY = 28 + (headerH - logoSize) / 2;
+      s += '<rect x="' + (logoX - 3) + '" y="' + (logoY - 3) + '" width="' + (logoSize + 6) +
+        '" height="' + (logoSize + 6) + '" rx="14" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="2"/>';
+      s += '<image x="' + logoX + '" y="' + logoY + '" width="' + logoSize + '" height="' + logoSize +
+        '" href="' + escXml(o.logo) + '" preserveAspectRatio="xMidYMid slice"/>';
+    }
+    titleLines.forEach(function (line, i) {
+      s += '<text x="54" y="' + (94 + i * 34) + '" fill="#ffffff" font-size="27" font-weight="700">' +
+        escXml(line) + '</text>';
+    });
+    if (o.subtitle)
+      s += '<text x="54" y="' + (94 + titleLines.length * 34) + '" fill="#ffe9a8" font-size="17" font-weight="600">' +
+        escXml(o.subtitle) + '</text>';
+    sections.forEach(function (sec) {
+      s += '<rect x="' + sec.x + '" y="' + sec.y + '" width="' + colW + '" height="' + sec.h +
+        '" fill="rgba(10,35,70,.35)" stroke="rgba(255,255,255,.85)" stroke-width="1.6"/>';
+      s += '<rect x="' + sec.x + '" y="' + sec.y + '" width="8" height="' + sec.h +
+        '" fill="' + sec.accent + '"/>';
+      s += '<text x="' + (sec.x + 24) + '" y="' + (sec.y + 32) +
+        '" fill="#ffffff" font-size="18" font-weight="700" letter-spacing="1">' +
+        escXml(sec.title) + '</text>';
+      var ry = sec.y + 48;
+      sec.rows.forEach(function (row) {
+        if (row.icon)
+          s += '<image x="' + (sec.x + 18) + '" y="' + (ry + (row.h - 30) / 2) +
+            '" width="30" height="30" href="' + escXml(row.icon) +
+            '" preserveAspectRatio="xMidYMid meet"/>';
+        var ty = ry + row.h / 2 - (row.lines.length - 1) * 10.5 + 5.5;
+        row.lines.forEach(function (line, li) {
+          s += '<text x="' + (sec.x + 58) + '" y="' + (ty + li * 21) +
+            '" fill="#ffffff" font-size="16" font-weight="600">' + escXml(line) + '</text>';
+        });
+        ry += row.h;
+      });
+    });
+    noteLines.forEach(function (line, i) {
+      s += '<text x="54" y="' + (notesY + 16 + i * 19) +
+        '" fill="rgba(255,255,255,.78)" font-size="13">' + escXml(line) + '</text>';
+    });
+    s += '<line x1="28" y1="' + footerY + '" x2="' + (width - 28) + '" y2="' + footerY +
+      '" stroke="rgba(255,255,255,.6)" stroke-width="1"/>';
+    s += '<text x="' + (width / 2) + '" y="' + (footerY + 30) + '" text-anchor="middle" ' +
+      'fill="#ffffff" font-size="16" font-weight="700" letter-spacing="1">' +
+      escXml(o.siteAddress || SITE_ADDRESS) + '</text>';
+    s += '</svg>';
+    return { svg: s, width: width, height: height };
+  }
+
   function render(container, result, ctx) {
     /* Plein écran : le panneau boost, le toast et le message paysage vivent
        dans le conteneur, ils doivent survivre au re-rendu. */
     var restorePreserved = window.FullscreenView ? window.FullscreenView.preserve(container) : null;
     container.innerHTML = '';
-    var g = normalize(result, ctx);
+    var g = normalize(result, Object.assign({}, ctx, { hideSurplusNodes: true }));
     if (!g.nodes.length) {
       var p = document.createElement('p');
       p.className = 'empty-state';
@@ -703,7 +840,7 @@
     var exportBtn = document.createElement('button');
     exportBtn.className = 'btn btn-small';
     exportBtn.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4.5 17.5 10 12l3.5 3.5L17 12l2.5 2.5"/></svg>';
-    var exportLabel = document.createElement('span'); exportLabel.textContent = ctx.t('exportImage'); exportBtn.appendChild(exportLabel);
+    var exportLabel = document.createElement('span'); exportLabel.textContent = ctx.t('exportImages'); exportBtn.appendChild(exportLabel);
     exportBtn.addEventListener('click', function () { exportPng(exportBtn); });
     btns.appendChild(exportBtn);
     if (ctx && typeof ctx.onShare === 'function') {
@@ -750,6 +887,52 @@
     viewport.className = 'diagram-viewport';
     viewport.appendChild(chainBarEl);
     container.appendChild(viewport);
+    /* Note des rejets sous le schéma (remplace les boîtiers bleus) :
+       seulement s'il y a un surplus non réutilisé. */
+    var rejects = [];
+    if (result && Array.isArray(result.byproducts)) {
+      result.byproducts.forEach(function (b) {
+        if (b && (b.item || b.itemId) && num(b.surplus) > 0.0005)
+          rejects.push({ itemId: b.item || b.itemId, rate: num(b.surplus) });
+      });
+    }
+    if (!rejects.length) {
+      var agg = {};
+      g.nodes.forEach(function (n) {
+        n.byproducts.forEach(function (b) {
+          if (b.surplus > 0.0005) agg[b.itemId] = (agg[b.itemId] || 0) + b.surplus;
+        });
+      });
+      rejects = Object.keys(agg).map(function (id) { return { itemId: id, rate: agg[id] }; });
+    }
+    if (rejects.length) {
+      var note = document.createElement('div');
+      note.className = 'diagram-rejects';
+      var noteTitle = document.createElement('span');
+      noteTitle.className = 'diagram-rejects-title';
+      noteTitle.textContent = ctx.t('rejectsToDrain') + ' :';
+      note.appendChild(noteTitle);
+      rejects.sort(function (a, b) { return b.rate - a.rate; }).forEach(function (r) {
+        var chip = document.createElement('span');
+        chip.className = 'diagram-rejects-chip';
+        var rIcon = ctx.iconOf(ctx.itemById(r.itemId));
+        if (rIcon) {
+          var rImg = document.createElement('img');
+          rImg.src = rIcon; rImg.alt = ''; rImg.className = 'icon-sm-img';
+          chip.appendChild(rImg);
+        }
+        var rTxt = document.createElement('span');
+        rTxt.textContent = ctx.itemName(ctx.itemById(r.itemId), r.itemId) + ' ' +
+          ctx.fmt(r.rate) + ' ' + ctx.t('perMin');
+        chip.appendChild(rTxt);
+        note.appendChild(chip);
+      });
+      var noteHint = document.createElement('span');
+      noteHint.className = 'diagram-rejects-hint';
+      noteHint.textContent = ctx.t('byproductDrainHint');
+      note.appendChild(noteHint);
+      container.appendChild(note);
+    }
     /* Hauteur du cadre adaptée au schéma : pas de grand vide sous les boîtes. */
     var cw = viewport.clientWidth || container.clientWidth || 900;
     var fitH = size.height * Math.min(1, cw / size.width) + 44;
@@ -1076,9 +1259,10 @@
             b.surplus > 0.0005 && !(b.consumed > 0.0005))
           bStr = '+ ' + b.name + ' ' + ctx.fmt(b.rate) + ' ' + ctx.t('perMin');
         var bEl = txt(grp, TEXT_X + 21, byY, bStr, 'diagram-node-byproduct');
-        var bw2 = textWidth(bStr, '700 11.5px system-ui, sans-serif');
+        var bw2 = textWidth(bStr, '700 11.5px system-ui, sans-serif') * 1.08;
         if (bw2 > TEXT_W - 21)
-          bEl.setAttribute('font-size', Math.max(8, 11.5 * (TEXT_W - 21) / bw2));
+          bEl.setAttribute('style', 'font-size:' +
+            Math.max(8, 11.5 * (TEXT_W - 21) / bw2).toFixed(1) + 'px');
       });
       /* Badge boost en haut à droite du bloc (visible aussi en export PNG).
          Plein orange = réglage propre au bloc ; contour = réglage global. */
@@ -1316,6 +1500,10 @@
       }).catch(function () { return null; });
       return iconDataCache[href];
     }
+    /* Export en DEUX photos (demande Quentin 27/12) : 1) le schéma seul,
+       propre, sans cartouche coût ; 2) la fiche d'informations complète.
+       Partage natif des deux ensemble si possible, sinon deux
+       téléchargements aux noms clairs (…-schema.png, …-infos.png). */
     function exportPng(btn) {
       var info = (ctx && ctx.exportInfo) || {};
       var plans = info.plans && info.plans.length ? info.plans
@@ -1324,11 +1512,21 @@
       var power = info.totalPowerMW != null ? info.totalPowerMW
         : (result && result.totalPowerMW != null ? result.totalPowerMW
           : g.nodes.reduce(function (sum, n) { return sum + (n.power || 0); }, 0));
+      var shards = info.totalPowerShards != null ? info.totalPowerShards
+        : (result && result.totalPowerShards) || 0;
       var cost = info.buildCost || { items: [] };
       var hrefs = {};
-      g.nodes.forEach(function (n) { var ic = ctx.iconOf(n.item); if (ic) hrefs[ic] = true; });
+      g.nodes.forEach(function (n) {
+        var ic = ctx.iconOf(n.item); if (ic) hrefs[ic] = true;
+        n.byproducts.forEach(function (b) {
+          var bic = ctx.iconOf(ctx.itemById(b.itemId)); if (bic) hrefs[bic] = true;
+        });
+      });
       (cost.items || []).forEach(function (it) { if (it.icon) hrefs[it.icon] = true; });
       (cost.machines || []).forEach(function (m) { if (m.icon) hrefs[m.icon] = true; });
+      (info.sections || []).forEach(function (sec) {
+        (sec.items || []).forEach(function (it) { if (it.icon) hrefs[it.icon] = true; });
+      });
       hrefs['img/logo-sc.png'] = true;
       if (btn) btn.disabled = true;
       Promise.all(Object.keys(hrefs).map(function (href) {
@@ -1339,36 +1537,54 @@
         var worldInner = '';
         for (var i = 0; i < world.children.length; i++)
           worldInner += serializeSvgNode(world.children[i], iconData);
-        var b = exportBounds();
-        var built = blueprintSvg({
-          worldInner: worldInner, bounds: b,
-          titleLines: plans.map(function (pl) {
-            return pl.name + (pl.rate != null ? ' — ' + ctx.fmt(pl.rate) + ' ' + ctx.t('perMin') : '');
-          }),
-          subtitle: ctx.t('totalPower') + ' : ' + ctx.fmt(power) + ' ' + ctx.t('mw'),
-          planLabel: ctx.t('factoryPlan'),
-          dateLabel: new Date().toLocaleDateString(),
-          costTitle: ctx.t('buildCost'),
-          machinesTitle: ctx.t('machinesToBuild'),
-          materialsTitle: ctx.t('buildMaterials'),
-          machineItems: (cost.machines || []).map(function (m) {
-            return { name: m.name, amountText: ctx.fmt(m.count, 0),
-                     icon: m.icon ? iconData[m.icon] : null };
-          }),
-          costItems: (cost.items || []).map(function (it) {
-            return { name: it.name, amountText: ctx.fmt(it.amount, 0),
-                     icon: it.icon ? iconData[it.icon] : null };
-          }),
-          costNotes: info.buildCostNotes || [],
-          siteAddress: SITE_ADDRESS,
-          logo: iconData['img/logo-sc.png'] || null
+        var titleLines = plans.map(function (pl) {
+          return pl.name + (pl.rate != null ? ' — ' + ctx.fmt(pl.rate) + ' ' + ctx.t('perMin') : '');
         });
-        return svgToPngBlob(built);
-      }).then(function (blob) {
-        if (!blob) throw new Error('png vide');
-        return deliverPng(blob, exportFilename(plans));
+        var subtitle = ctx.t('totalPower') + ' : ' + ctx.fmt(power) + ' ' + ctx.t('mw') +
+          (shards > 0 ? ' · ◆ ' + ctx.fmt(shards, 0) + ' ' + ctx.t('powerShards') : '');
+        var dateLabel = new Date().toLocaleDateString();
+        var logo = iconData['img/logo-sc.png'] || null;
+        /* Photo 1 : schéma seul, aucun cartouche coût. */
+        var schemaBuilt = blueprintSvg({
+          worldInner: worldInner, bounds: exportBounds(),
+          titleLines: titleLines, subtitle: subtitle,
+          planLabel: ctx.t('factoryPlan'), dateLabel: dateLabel,
+          siteAddress: SITE_ADDRESS, logo: logo
+        });
+        /* Photo 2 : fiche d'informations (sections préparées par app.js ;
+           repli : machines + matériaux du coût de construction). */
+        var sections = (info.sections || []).map(function (sec) {
+          return { title: sec.title, accent: sec.accent,
+            items: (sec.items || []).map(function (it) {
+              return { name: it.name, detail: it.detail || '',
+                icon: it.icon ? iconData[it.icon] : null };
+            }) };
+        });
+        if (!sections.length) {
+          sections = [
+            { title: ctx.t('machinesToBuild'), items: (cost.machines || []).map(function (m) {
+                return { name: m.name, detail: '× ' + ctx.fmt(m.count, 0),
+                  icon: m.icon ? iconData[m.icon] : null }; }) },
+            { title: ctx.t('buildMaterials'), items: (cost.items || []).map(function (it) {
+                return { name: it.name, detail: '× ' + ctx.fmt(it.amount, 0),
+                  icon: it.icon ? iconData[it.icon] : null }; }) }
+          ];
+        }
+        var infoBuilt = infoSvg({
+          titleLines: titleLines, subtitle: subtitle,
+          planLabel: ctx.t('factoryInfo'), dateLabel: dateLabel,
+          sections: sections, notes: info.buildCostNotes || [],
+          siteAddress: SITE_ADDRESS, logo: logo
+        });
+        return Promise.all([svgToPngBlob(schemaBuilt), svgToPngBlob(infoBuilt)]);
+      }).then(function (blobs) {
+        if (!blobs[0] || !blobs[1]) throw new Error('png vide');
+        return deliverPngs([
+          { blob: blobs[0], filename: exportFilename(plans, 'schema') },
+          { blob: blobs[1], filename: exportFilename(plans, 'infos') }
+        ]);
       }).then(function () {
-        if (ctx && ctx.toast) ctx.toast(ctx.t('exportDone'));
+        if (ctx && ctx.toast) ctx.toast(ctx.t('exportDoneImages'));
       }).catch(function (err) {
         if (err && err.name === 'AbortError') return; /* partage annulé par l'utilisateur */
         console.warn('Export PNG échoué', err);
@@ -1403,24 +1619,37 @@
         img.src = url;
       });
     }
-    function deliverPng(blob, filename) {
-      var file = null;
-      try { file = new File([blob], filename, { type: 'image/png' }); } catch (e) { /* File non dispo */ }
+    function deliverPngs(files) {
+      var fileObjs = files.map(function (f) {
+        try { return new File([f.blob], f.filename, { type: 'image/png' }); }
+        catch (e) { return null; }
+      }).filter(Boolean);
       var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent || '');
-      if (isIOS && file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        return navigator.share({ files: [file], title: filename });
+      if (isIOS && fileObjs.length === files.length && navigator.share &&
+          navigator.canShare && navigator.canShare({ files: fileObjs })) {
+        return navigator.share({ files: fileObjs, title: files[0].filename });
       }
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      if ('download' in a) {
-        a.href = url; a.download = filename;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      } else {
-        window.open(url, '_blank');
-        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-      }
-      return Promise.resolve();
+      /* Téléchargement des deux, légèrement décalé pour que le navigateur
+         ne bloque pas le second. */
+      return files.reduce(function (chain, f, i) {
+        return chain.then(function () {
+          return new Promise(function (resolve) {
+            setTimeout(function () {
+              var url = URL.createObjectURL(f.blob);
+              var a = document.createElement('a');
+              if ('download' in a) {
+                a.href = url; a.download = f.filename;
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+              } else {
+                window.open(url, '_blank');
+                setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+              }
+              resolve();
+            }, i * 450);
+          });
+        });
+      }, Promise.resolve());
     }
 
     if (restorePreserved) restorePreserved();
@@ -1438,5 +1667,5 @@
 
   window.Diagram = { render: render, normalize: normalize, machineLabel: machineLabel,
     _export: { slugify: slugify, exportFilename: exportFilename, exportScale: exportScale,
-               blueprintSvg: blueprintSvg, serializeSvgNode: serializeSvgNode } };
+               blueprintSvg: blueprintSvg, infoSvg: infoSvg, serializeSvgNode: serializeSvgNode } };
 })();

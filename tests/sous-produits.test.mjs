@@ -122,27 +122,37 @@ const ctx = {
   machineNameOf: () => 'Raffinerie', positions: {}
 };
 
-test('schéma plastique : ligne sous-produit, sortie surplus à droite, flèche pointillée', () => {
+test('schéma plastique : ligne sous-produit, aucun boîtier bleu, note rejets sous le schéma', () => {
   const c = new El('div');
   const out = Diagram.render(c, calculate([{ item: 'plastic', rate: 60 }]), ctx);
   const texts = c.findAll(e => e.classList.contains('diagram-node-byproduct')).map(e => e.textContent);
   assert.ok(texts.some(t => t.includes('Résidu de pétrole lourd') && t.includes('30')),
     'ligne sous-produit sur le bloc plastique : ' + texts.join(' | '));
-  const surplusNode = out.graph.nodes.find(n => n.key === 'heavy-oil-residue');
+  assert.ok(!out.graph.nodes.some(n => n.key === 'heavy-oil-residue'),
+    'plus de bloc surplus dans le schéma');
+  assert.ok(!c.findAll(e => e.classList.contains('is-surplus')).length,
+    'aucun boîtier bleu surplus');
+  assert.ok(!c.findAll(e => e.classList.contains('diagram-edge'))
+    .some(e => e.getAttribute('data-kind') === 'byproduct-surplus'),
+    'aucune flèche surplus vers le vide');
+  const note = c.findAll(e => e.classList.contains('diagram-rejects'))[0];
+  assert.ok(note, 'note rejets présente sous le schéma');
+  assert.ok(note.textContent.includes('Rejets à évacuer'), 'titre note : ' + note.textContent);
+  assert.ok(note.textContent.includes('Résidu de pétrole lourd') && note.textContent.includes('30'),
+    'rejet chiffré dans la note : ' + note.textContent);
   const plasticNode = out.graph.nodes.find(n => n.key === 'plastic');
-  assert.ok(surplusNode.isSurplusOnly, 'bloc surplus seul');
-  assert.ok(surplusNode.depth > plasticNode.depth, 'sortie surplus après le producteur');
   assert.ok(plasticNode.h > 86, 'bloc producteur plus haut');
-  const edge = c.findAll(e => e.classList.contains('diagram-edge'))
-    .find(e => e.getAttribute('data-kind') === 'byproduct-surplus');
-  assert.ok(edge && edge.classList.contains('is-byproduct-surplus'), 'flèche surplus pointillée');
-  assert.equal(edge.getAttribute('marker-end'), 'url(#dg-arrow-by)');
-  const label = c.findAll(e => e.classList.contains('diagram-label'))
-    .map(e => e.textContent).join(' | ');
-  assert.ok(label.includes('surplus'), 'étiquette surplus : ' + label);
-  const nodeEl = c.findAll(e => e.getAttribute && e.getAttribute('data-key') === 'heavy-oil-residue')[0];
-  assert.ok(nodeEl.classList.contains('is-surplus'), 'style bloc surplus');
-  assert.ok(nodeEl.textContent.includes('Surplus à évacuer'), 'texte surplus à évacuer');
+  /* Le Détail (normalize sans option) garde le nœud surplus. */
+  const gDetail = Diagram.normalize(calculate([{ item: 'plastic', rate: 60 }]), ctx);
+  assert.ok(gDetail.nodes.some(n => n.key === 'heavy-oil-residue' && n.isSurplusOnly),
+    'détail inchangé : nœud surplus toujours là');
+});
+
+test('schéma sans surplus : pas de note rejets', () => {
+  const c = new El('div');
+  Diagram.render(c, calculate([{ item: 'iron-plate', rate: 60 }]), ctx);
+  assert.ok(!c.findAll(e => e.classList.contains('diagram-rejects')).length,
+    'aucune note sans rejet');
 });
 
 test('schéma aluminium : flèches sous-produit nommées vers consommateurs', () => {
@@ -170,12 +180,12 @@ test('détail + i18n 5 langues + cache-busting', () => {
     app.includes("t('byproductDrainHint')"), 'colonne et bilan détail câblés');
   for (const lang of ['fr', 'en', 'es', 'ar', 'sq']) {
     I18N.setLang(lang);
-    for (const k of ['byproducts', 'surplusShort', 'surplusToDrain', 'byproductBalance',
+    for (const k of ['byproducts', 'surplusShort', 'surplusToDrain', 'rejectsToDrain', 'exportImages', 'factoryInfo', 'infoPlans', 'infoResources', 'infoTransport', 'infoReused', 'byproductBalance',
       'byproductProduced', 'byproductReused', 'byproductDrainHint'])
       assert.notEqual(I18N.t(k), k, `${lang}.${k} traduit`);
   }
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes("var V = '20261227f'") && html.includes("i18n.t('surplusToDrain')"),
+  assert.ok(html.includes("var V = '20261227g'") && html.includes("i18n.t('surplusToDrain')"),
     'cache-busting + sentinelle');
 });
 

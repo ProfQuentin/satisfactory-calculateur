@@ -1342,6 +1342,99 @@
     });
     wrap.appendChild(section);
   }
+
+  /* Fiche d'informations de l'export (photo 2) : sections prêtes à
+     dessiner par diagram.js — plans/débits, ressources et pureté des
+     gisements, convoyeurs/tuyaux et lignes, machines, matériaux,
+     rejets, sous-produits réutilisés, puissance et éclats. */
+  function exportInfoSections(cost) {
+    if (!lastResult) return [];
+    var sections = [];
+    var planItems = (calcMode === 'inverse' && inverseInfo && inverseInfo.ok
+      ? [{ itemId: inverseInfo.item, rate: inverseInfo.rate }]
+      : plans.filter(function (pl) { return pl.itemId && pl.rate > 0; }))
+      .map(function (pl) {
+        return { name: itemName(pl.itemId),
+          detail: fmt(pl.rate) + ' ' + t('perMin'), icon: iconOf(pl.itemId) };
+      });
+    if (planItems.length) sections.push({ title: t('infoPlans'), items: planItems });
+    var rawItems = (lastResult.nodes || []).filter(function (n) {
+      return n.isRaw && n.rate > 0.0005;
+    }).sort(function (a, b) { return b.rate - a.rate; }).map(function (n) {
+      var id = n.item || n.itemId;
+      var parts = [fmt(n.rate) + ' ' + t('perMin')];
+      var count = n.machinesRounded != null ? n.machinesRounded
+        : Math.ceil((n.machines || 0) - 1e-9);
+      if (count > 0 && (n.machine || n.machineId))
+        parts.push(fmt(count, 0) + ' × ' + (n.machineName || machineNameOf(n.machine || n.machineId)));
+      if (id !== 'water' && count > 0) {
+        var purity = (deposits[id] && deposits[id].purity) || options.purity;
+        parts.push(t('infoNodePurity', { purity: t(purity).toLowerCase() }));
+      }
+      return { name: itemName(id), detail: parts.join(' · '), icon: iconOf(id) };
+    });
+    if (rawItems.length) sections.push({ title: t('infoResources'), items: rawItems });
+    var beltCap = { 1: 60, 2: 120, 3: 270, 4: 480, 5: 780, 6: 1200 }[options.beltMk] || 780;
+    var pipeCap = { 1: 300, 2: 600 }[options.pipeMk] || 600;
+    var belt = { flows: 0, maxLines: 0 }, pipe = { flows: 0, maxLines: 0 };
+    function countFlow(itemId, rate) {
+      if (!(rate > 0.0005)) return;
+      var fluid = ITEM_BY_ID[itemId] && ITEM_BY_ID[itemId].fluid;
+      var bucket = fluid ? pipe : belt;
+      var cap = fluid ? pipeCap : beltCap;
+      bucket.flows++;
+      bucket.maxLines = Math.max(bucket.maxLines, Math.ceil(rate / cap - 1e-9));
+    }
+    (lastResult.edges || []).forEach(function (e) { countFlow(e.item || e.from, e.rate); });
+    /* La sortie du produit final prend aussi un convoyeur / tuyau. */
+    (lastResult.nodes || []).forEach(function (n) {
+      if (n.isFinal) countFlow(n.item || n.itemId, n.rate);
+    });
+    var transportItems = [];
+    if (belt.flows) transportItems.push({
+      name: t('beltMk') + ' Mk.' + options.beltMk + ' (' + fmt(beltCap, 0) + ' ' + t('perMin') + ')',
+      detail: t('infoTransportDetail', { flows: fmt(belt.flows, 0), lines: fmt(belt.maxLines, 0) }),
+      icon: 'img/icons/conveyor-belt.png' });
+    if (pipe.flows) transportItems.push({
+      name: t('pipeMk') + ' Mk.' + options.pipeMk + ' (' + fmt(pipeCap, 0) + ' ' + t('perMin') + ')',
+      detail: t('infoTransportDetail', { flows: fmt(pipe.flows, 0), lines: fmt(pipe.maxLines, 0) }),
+      icon: 'img/icons/pipeline.png' });
+    if (transportItems.length) sections.push({ title: t('infoTransport'), items: transportItems });
+    if (cost.machines && cost.machines.length) sections.push({
+      title: t('machinesToBuild'),
+      items: cost.machines.map(function (m) {
+        return { name: m.name, detail: '× ' + fmt(m.count, 0), icon: m.icon };
+      }) });
+    if (cost.items && cost.items.length) sections.push({
+      title: t('buildMaterials'),
+      items: cost.items.map(function (it) {
+        return { name: it.name, detail: '× ' + fmt(it.amount, 0), icon: it.icon };
+      }) });
+    var by = lastResult.byproducts || [];
+    var rejectItems = by.filter(function (b) { return b.surplus > 0.0005; })
+      .map(function (b) {
+        return { name: itemName(b.item),
+          detail: '+' + fmt(b.surplus) + ' ' + t('perMin'), icon: iconOf(b.item) };
+      });
+    if (rejectItems.length) sections.push({
+      title: t('rejectsToDrain'), accent: '#37d5e8', items: rejectItems });
+    var reusedItems = by.filter(function (b) { return b.consumed > 0.0005; })
+      .map(function (b) {
+        return { name: itemName(b.item),
+          detail: fmt(b.produced) + ' ' + t('perMin') + ' ' + t('byproductProduced') +
+            ', ' + fmt(b.consumed) + ' ' + t('byproductReused'),
+          icon: iconOf(b.item) };
+      });
+    if (reusedItems.length) sections.push({
+      title: t('infoReused'), accent: '#37d5e8', items: reusedItems });
+    var powerItems = [{ name: t('totalPower'),
+      detail: fmt(lastResult.totalPowerMW || 0) + ' ' + t('mw'), icon: null }];
+    if ((lastResult.totalPowerShards || 0) > 0) powerItems.push({
+      name: t('powerShards'), detail: '◆ ' + fmt(lastResult.totalPowerShards, 0),
+      icon: iconOf('power-shard') });
+    sections.push({ title: t('power'), items: powerItems });
+    return sections;
+  }
   function diagramCtx() {
     return {
       itemById: itemById, itemName: itemName, iconOf: iconOf, fmt: fmt, t: t,
@@ -1360,7 +1453,9 @@
           : plans.filter(function (p) { return p.itemId && p.rate > 0; })
               .map(function (p) { return { name: itemName(p.itemId), rate: p.rate }; })),
         totalPowerMW: lastResult ? lastResult.totalPowerMW : null,
+        totalPowerShards: lastResult ? (lastResult.totalPowerShards || 0) : 0,
         buildCost: buildCostData(),
+        sections: exportInfoSections(buildCostData()),
         buildCostNotes: buildCostNotes(buildCostData())
       }
     };

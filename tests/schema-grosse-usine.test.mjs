@@ -205,10 +205,10 @@ await test('export blueprint : aucune classe d’estompage dans le CSS d’expor
   assert.ok(!bp.includes('is-dim') && !bp.includes('is-chain'), 'blueprint toujours en vue normale complète');
 });
 
-await test('cache-busting 20261227f + sentinelle chainHighlight', () => {
+await test('cache-busting 20261227g + sentinelle chainHighlight', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes("var V = '20261227f'"), 'chargeur version 20261227f');
-  assert.ok(html.includes('css/app.css?v=20261227f'), 'CSS version 20261227f');
+  assert.ok(html.includes("var V = '20261227g'"), 'chargeur version 20261227g');
+  assert.ok(html.includes('css/app.css?v=20261227g'), 'CSS version 20261227g');
   assert.ok(html.includes("i18n.t('chainHighlight')") && html.includes("i18n.t('chainHover')"), 'sentinelles clés chaîne');
   const css = readFileSync(new URL('../public/css/app.css', import.meta.url), 'utf8');
   assert.ok(!css.includes('.diagram-node, .diagram-edge, .diagram-label { transition'), 'aucune transition sur le schéma (clignotement au survol)');

@@ -107,8 +107,8 @@ test('style boutons groupés, retour à la ligne mobile, cache-busting', () => {
   assert.ok(/\.bulk-actions \{ display: flex; gap: \.5rem; flex-wrap: wrap;/.test(css),
     'boutons flexibles, passent à la ligne en 390px');
   assert.ok(/\.bulk-actions \.btn \{ min-height: 2\.2rem; \}/.test(css), 'cibles tactiles');
-  assert.ok(html.includes("var V = '20261227f'"), 'chargeur version 20261227f');
-  assert.ok(html.includes('css/app.css?v=20261227f'), 'CSS version 20261227f');
+  assert.ok(html.includes("var V = '20261227g'"), 'chargeur version 20261227g');
+  assert.ok(html.includes('css/app.css?v=20261227g'), 'CSS version 20261227g');
   assert.ok(html.includes("i18n.t('selectAllShown') === 'selectAllShown'"),
     'sentinelle anti-mélange sur la nouvelle clé');
 });

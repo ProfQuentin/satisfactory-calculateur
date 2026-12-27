@@ -150,9 +150,9 @@ test('export : branchement app (pseudo, partage natif, téléchargement)', () =>
     'sentinelle nouvelle clé');
 });
 
-test('cache-busting 20261227f', () => {
-  assert.ok(html.includes("var V = '20261227f'"));
-  assert.ok(html.includes('css/app.css?v=20261227f'));
+test('cache-busting 20261227g', () => {
+  assert.ok(html.includes("var V = '20261227g'"));
+  assert.ok(html.includes('css/app.css?v=20261227g'));
 });
 
 console.log(`succes-recherche-export: ${passed} tests OK`);

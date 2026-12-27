@@ -432,6 +432,17 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .diagram-initials-bg { fill: var(--accent); }
 .diagram-initials { fill: #1a1206; font-size: 13px; font-weight: 800; }
 
+/* Note des rejets sous le schéma (remplace les boîtiers bleus). */
+.diagram-rejects { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem;
+  margin-top: .6rem; padding: .55rem .8rem; background: rgba(55,213,232,.08);
+  border: 1px solid rgba(55,213,232,.45); border-radius: var(--radius); }
+.diagram-rejects-title { font-weight: 700; color: #9beef7; }
+.diagram-rejects-chip { display: inline-flex; align-items: center; gap: .4rem;
+  background: var(--panel-2); border: 1px solid rgba(55,213,232,.55);
+  border-radius: 999px; padding: .25rem .65rem .25rem .35rem; font-weight: 600; }
+.diagram-rejects-chip .icon-sm-img { width: 22px; height: 22px; object-fit: contain; }
+.diagram-rejects-hint { color: var(--muted); font-size: .88rem; }
+
 /* Coût de construction sous le schéma */
 .build-cost { margin-top: 1rem; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: .9rem 1rem; }
 .build-cost .sub-title { margin-top: 0; }
@@ -855,7 +866,7 @@ body.fs-view-open { overflow: hidden; }
 .is-fullscreen-view .map-viewport {
   flex: 1 1 auto; height: auto !important; min-height: 0;
 }
-.is-fullscreen-view .build-cost { display: none; }
+.is-fullscreen-view .build-cost, .is-fullscreen-view .diagram-rejects { display: none; }
 .is-fullscreen-view .map-tools { flex: 0 0 auto; }
 .map-shell { display: flex; flex-direction: column; }
 .map-shell .map-viewport { flex: 1 1 auto; }

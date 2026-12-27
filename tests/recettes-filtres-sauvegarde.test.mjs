@@ -163,8 +163,8 @@ test('style filtre + indicateur, retour à la ligne mobile, cache-busting', () =
   assert.ok(/\.alt-filter \.btn\.is-active \{ background: var\(--accent\);/.test(css),
     'filtre actif orange');
   assert.ok(/\.alt-save-status \{ display: flex;/.test(css), 'indicateur flexible');
-  assert.ok(html.includes("var V = '20261227f'"), 'chargeur version 20261227f');
-  assert.ok(html.includes('css/app.css?v=20261227f'), 'CSS version 20261227f');
+  assert.ok(html.includes("var V = '20261227g'"), 'chargeur version 20261227g');
+  assert.ok(html.includes('css/app.css?v=20261227g'), 'CSS version 20261227g');
   assert.ok(html.includes("i18n.t('altFilterUnlocked') === 'altFilterUnlocked'"),
     'sentinelle anti-mélange nouvelle clé');
   assert.equal((html.match(/js\/progress\.js/g) || []).length, 2,
