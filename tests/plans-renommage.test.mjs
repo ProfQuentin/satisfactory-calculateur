@@ -81,8 +81,8 @@ test('Mes plans : bouton Renommer, PUT nom seul, toast, écraser garde le nom', 
 test('guide FR/EN et cache-busting à jour', () => {
   assert.ok(guide.includes('les renommer'), 'guide FR');
   assert.ok(guide.includes('rename them'), 'guide EN');
-  assert.ok(html.includes("var V = '20261227e'"), 'version chargeur');
-  assert.ok(html.includes('css/app.css?v=20261227e'), 'version CSS');
+  assert.ok(html.includes("var V = '20261227f'"), 'version chargeur');
+  assert.ok(html.includes('css/app.css?v=20261227f'), 'version CSS');
   assert.ok(html.includes("i18n.t('renamePlan')"), 'sentinelle anti-mélange');
 });
 

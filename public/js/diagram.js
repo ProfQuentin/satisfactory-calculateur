@@ -648,16 +648,22 @@
       helpBtn.setAttribute('aria-expanded', helpBubble.hidden ? 'false' : 'true');
     });
     toolbar.appendChild(helpBtn);
+    /* Légende de lecture guidée en surimpression dans le cadre du schéma,
+       jamais dans la barre d'outils : son apparition au survol décalait
+       tout le schéma vers le bas (clignotement vu par Quentin sur PC). */
+    var chainBarEl = document.createElement('div');
+    chainBarEl.className = 'diagram-chain-bar';
+    chainBarEl.style.display = 'none';
     var chainLegendEl = document.createElement('span');
     chainLegendEl.className = 'diagram-chain-legend';
-    chainLegendEl.style.display = 'none';
-    toolbar.appendChild(chainLegendEl);
+    chainBarEl.appendChild(chainLegendEl);
     var chainResetEl = document.createElement('button');
     chainResetEl.className = 'btn btn-small btn-ghost diagram-chain-reset';
+    chainResetEl.type = 'button';
     chainResetEl.textContent = ctx.t('chainHighlightReset');
-    chainResetEl.style.display = 'none';
     chainResetEl.addEventListener('click', function () { clearHighlight(); });
-    toolbar.appendChild(chainResetEl);
+    chainResetEl.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+    chainBarEl.appendChild(chainResetEl);
     var btns = document.createElement('span'); btns.className = 'diagram-btns';
     [['−', ctx.t('zoomOut'), 1 / 1.25], ['+', ctx.t('zoomIn'), 1.25]].forEach(function (b) {
       var btn = document.createElement('button');
@@ -742,6 +748,7 @@
 
     var viewport = document.createElement('div');
     viewport.className = 'diagram-viewport';
+    viewport.appendChild(chainBarEl);
     container.appendChild(viewport);
     /* Hauteur du cadre adaptée au schéma : pas de grand vide sous les boîtes. */
     var cw = viewport.clientWidth || container.clientWidth || 900;
@@ -762,22 +769,30 @@
     el('path', { d: 'M0,0 L10,5 L0,10 z', 'class': 'diagram-arrowhead-by' }, markerBy);
     var world = el('g', null, svg);
 
-    /* Lecture guidée : chaîne complète d'un bloc mise en évidence
-       (survol souris, ou appui long / sélection au doigt), reste estompé.
+    /* Lecture guidée, deux niveaux (retour Quentin 27/12 : au survol sur
+       une grosse usine, la chaîne complète allumait presque tout et le
+       reste devenait fantôme, illisible) :
+       - survol souris : liens DIRECTS seulement (un pas en amont/aval),
+         estompage léger, aucun re-rendu, aucune transition ;
+       - appui long : chaîne complète épinglée, estompage modéré.
        Le clic court garde le panneau boost, le glisser déplace le bloc. */
     var highlight = { hover: null, pinned: null };
-    function chainOf(key) {
+    function chainOf(key, maxDepth) {
       var nodes = {}, edgeSet = [];
       nodes[key] = true;
       function walk(start, map, next) {
-        var seen = {}, queue = [start];
+        var seen = {}, queue = [{ key: start, depth: 0 }];
         seen[start] = true;
         while (queue.length) {
           var cur = queue.shift();
-          (map[cur] || []).forEach(function (e) {
+          if (cur.depth >= maxDepth) continue;
+          (map[cur.key] || []).forEach(function (e) {
             edgeSet.push(e);
             var other = next(e);
-            if (!seen[other.key]) { seen[other.key] = true; nodes[other.key] = true; queue.push(other.key); }
+            if (!seen[other.key]) {
+              seen[other.key] = true; nodes[other.key] = true;
+              queue.push({ key: other.key, depth: cur.depth + 1 });
+            }
           });
         }
       }
@@ -785,11 +800,13 @@
       walk(key, g.outgoing, function (e) { return e.to; });
       return { nodes: nodes, edges: edgeSet };
     }
-    var chainLegend = chainLegendEl, chainResetBtn = chainResetEl;
+    var chainLegend = chainLegendEl, chainBar = chainBarEl;
     function applyHighlight() {
+      var pinned = !!highlight.pinned;
       var key = highlight.pinned || highlight.hover;
-      var chain = key ? chainOf(key) : null;
+      var chain = key ? chainOf(key, pinned ? Infinity : 1) : null;
       viewport.classList[key ? 'add' : 'remove']('has-highlight');
+      viewport.classList[pinned ? 'add' : 'remove']('is-pinned-chain');
       g.nodes.forEach(function (n) {
         if (!n.el) return;
         var on = !chain || !!chain.nodes[n.key];
@@ -807,10 +824,10 @@
       });
       if (chainLegend) {
         var node = key && g.nodes.filter(function (n) { return n.key === key; })[0];
-        chainLegend.textContent = node ? ctx.t('chainHighlight', { name: node.name }) : '';
-        chainLegend.style.display = node ? '' : 'none';
+        chainLegend.textContent = node
+          ? ctx.t(pinned ? 'chainHighlight' : 'chainHover', { name: node.name }) : '';
       }
-      if (chainResetBtn) chainResetBtn.style.display = key ? '' : 'none';
+      if (chainBar) chainBar.style.display = key ? '' : 'none';
     }
     function clearHighlight() {
       highlight.hover = null; highlight.pinned = null; applyHighlight();
@@ -1185,15 +1202,27 @@
       last = { x: ev.clientX, y: ev.clientY };
       viewport.classList.add('is-panning');
     });
-    /* Survol souris : aperçu de la chaîne, sans épingler. */
+    /* Survol souris : liens directs du bloc, sans épingler. Petit délai
+       de grâce quand la souris traverse une flèche ou une étiquette entre
+       deux blocs : sans lui, l'évidence s'éteignait et se rallumait à
+       chaque traversée (clignotement). Sortie du cadre = retour immédiat. */
+    var hoverClearTimer = null;
     viewport.addEventListener('pointerover', function (ev) {
       if (ev.pointerType && ev.pointerType !== 'mouse') return;
       if (highlight.pinned) return;
       var node = nodeFromEvent(ev);
-      var key = node ? node.key : null;
-      if (key !== highlight.hover) { highlight.hover = key; applyHighlight(); }
+      if (node) {
+        if (hoverClearTimer) { clearTimeout(hoverClearTimer); hoverClearTimer = null; }
+        if (node.key !== highlight.hover) { highlight.hover = node.key; applyHighlight(); }
+      } else if (highlight.hover && !hoverClearTimer) {
+        hoverClearTimer = setTimeout(function () {
+          hoverClearTimer = null;
+          if (highlight.hover && !highlight.pinned) { highlight.hover = null; applyHighlight(); }
+        }, 90);
+      }
     });
     viewport.addEventListener('pointerleave', function () {
+      if (hoverClearTimer) { clearTimeout(hoverClearTimer); hoverClearTimer = null; }
       if (highlight.hover) { highlight.hover = null; applyHighlight(); }
     });
     viewport.addEventListener('pointermove', function (ev) {

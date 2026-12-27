@@ -76,7 +76,7 @@ function makeCtx() {
         diagramHint: 'hint', zoomIn: '+', zoomOut: '-', fitScreen: 'Ajuster',
         resetLayout: 'Réinitialiser la disposition', pickItemHint: 'Choisissez',
         machinesToBuildShort: '{n} à construire', machinesCount: '{n} machines',
-        chainHighlight: 'Chaîne de {name} mise en évidence', chainHighlightReset: 'Vue normale' }[k] || k;
+        chainHighlight: 'Chaîne de {name} mise en évidence', chainHover: 'Liens directs de {name}', chainHighlightReset: 'Vue normale' }[k] || k;
       if (v) for (const key in v) s = s.replace('{' + key + '}', v[key]);
       return s;
     },
@@ -143,22 +143,37 @@ for (const [name, plans] of CASES) {
   });
 }
 
-await test('survol : chaîne amont + aval en évidence, reste estompé', () => {
+await test('survol : liens directs seulement, stable, légende en surimpression', async () => {
   const { container } = render([{ item: 'reinforced-iron-plate', rate: 10 }, { item: 'rotor', rate: 5 }]);
   const viewport = container.findAll(e => e.classList.contains('diagram-viewport'))[0];
   const nodeEl = key => container.findAll(e => e.getAttribute && e.getAttribute('data-key') === key)[0];
   const ingot = nodeEl('iron-ingot');
+  const edgesBefore = container.findAll(e => e.classList.contains('diagram-edge')).map(e => e.getAttribute('d'));
   viewport.dispatch('pointerover', { pointerType: 'mouse', target: ingot.children[0] });
   assert.ok(viewport.classList.contains('has-highlight'), 'mode évidence actif');
+  assert.ok(!viewport.classList.contains('is-pinned-chain'), 'survol = niveau doux, pas épinglé');
   assert.ok(ingot.classList.contains('is-selected'), 'bloc survolé sélectionné');
-  assert.ok(nodeEl('iron-ore').classList.contains('is-chain'), 'amont (minerai) en évidence');
-  assert.ok(nodeEl('reinforced-iron-plate').classList.contains('is-chain'), 'aval (plaque renforcée) en évidence');
+  assert.ok(nodeEl('iron-ore').classList.contains('is-chain'), 'amont direct (minerai) en évidence');
+  assert.ok(nodeEl('iron-plate').classList.contains('is-chain'), 'aval direct (plaque) en évidence');
+  assert.ok(!nodeEl('reinforced-iron-plate').classList.contains('is-chain'),
+    'aval indirect (plaque renforcée) PAS allumé au survol : grosse usine lisible');
+  assert.ok(nodeEl('reinforced-iron-plate').classList.contains('is-dim'), 'reste estompé légèrement');
   const edges = container.findAll(e => e.classList.contains('diagram-edge'));
-  assert.ok(edges.some(e => e.classList.contains('is-chain')), 'flèches de la chaîne en évidence');
+  assert.ok(edges.some(e => e.classList.contains('is-chain')), 'flèches directes en évidence');
+  assert.deepEqual(edges.map(e => e.getAttribute('d')), edgesBefore,
+    'aucun re-rendu / aucun saut de disposition au survol');
   const legend = container.findAll(e => e.classList.contains('diagram-chain-legend'))[0];
-  assert.ok(legend.textContent.includes('Lingot de fer'), 'légende avec le nom du bloc : ' + legend.textContent);
+  assert.ok(legend.textContent.includes('Liens directs de Lingot de fer'), 'légende liens directs : ' + legend.textContent);
+  const bar = container.findAll(e => e.classList.contains('diagram-chain-bar'))[0];
+  assert.equal(bar.parent, viewport, 'légende en surimpression dans le cadre, pas dans la barre (zéro décalage)');
+  /* Traverser une flèche entre deux blocs ne doit pas éteindre/rallumer. */
+  viewport.dispatch('pointerover', { pointerType: 'mouse', target: edges[0] });
+  assert.ok(viewport.classList.contains('has-highlight'), 'traversée de flèche : pas de clignotement');
+  viewport.dispatch('pointerover', { pointerType: 'mouse', target: ingot.children[0] });
+  await new Promise(r => setTimeout(r, 130));
+  assert.ok(viewport.classList.contains('has-highlight'), 'retour dans le bloc : évidence maintenue');
   viewport.dispatch('pointerleave', {});
-  assert.ok(!viewport.classList.contains('has-highlight'), 'sortie du survol = vue normale');
+  assert.ok(!viewport.classList.contains('has-highlight'), 'sortie du cadre = vue normale immédiate');
 });
 
 await test('appui long : chaîne épinglée, pas de panneau boost, clic fond = retour', async () => {
@@ -168,7 +183,9 @@ await test('appui long : chaîne épinglée, pas de panneau boost, clic fond = r
   const stator = container.findAll(e => e.getAttribute && e.getAttribute('data-key') === 'stator')[0];
   viewport.dispatch('pointerdown', { type: 'pointerdown', pointerId: 1, pointerType: 'touch', button: 0, clientX: 500, clientY: 300, target: stator.children[0] });
   await new Promise(r => setTimeout(r, 600));
-  assert.ok(viewport.classList.contains('has-highlight'), 'appui long épingle la chaîne');
+  assert.ok(viewport.classList.contains('has-highlight') && viewport.classList.contains('is-pinned-chain'), 'appui long épingle la chaîne complète');
+  const motor = container.findAll(e => e.getAttribute && e.getAttribute('data-key') === 'motor')[0];
+  assert.ok(motor.classList.contains('is-chain'), 'chaîne complète épinglée : aval indirect allumé');
   assert.ok(stator.classList.contains('is-selected'), 'bloc épinglé sélectionné');
   viewport.dispatch('pointerup', { type: 'pointerup', pointerId: 1, pointerType: 'touch', clientX: 500, clientY: 300, target: stator.children[0] });
   assert.equal(nodeClicks, 0, 'pas de panneau boost après appui long');
@@ -188,11 +205,16 @@ await test('export blueprint : aucune classe d’estompage dans le CSS d’expor
   assert.ok(!bp.includes('is-dim') && !bp.includes('is-chain'), 'blueprint toujours en vue normale complète');
 });
 
-await test('cache-busting 20261227e + sentinelle chainHighlight', () => {
+await test('cache-busting 20261227f + sentinelle chainHighlight', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes("var V = '20261227e'"), 'chargeur version 20261227e');
-  assert.ok(html.includes('css/app.css?v=20261227e'), 'CSS version 20261227e');
-  assert.ok(html.includes("i18n.t('chainHighlight')"), 'sentinelle nouvelle clé');
+  assert.ok(html.includes("var V = '20261227f'"), 'chargeur version 20261227f');
+  assert.ok(html.includes('css/app.css?v=20261227f'), 'CSS version 20261227f');
+  assert.ok(html.includes("i18n.t('chainHighlight')") && html.includes("i18n.t('chainHover')"), 'sentinelles clés chaîne');
+  const css = readFileSync(new URL('../public/css/app.css', import.meta.url), 'utf8');
+  assert.ok(!css.includes('.diagram-node, .diagram-edge, .diagram-label { transition'), 'aucune transition sur le schéma (clignotement au survol)');
+  assert.ok(css.includes('.diagram-viewport.has-highlight .diagram-node.is-dim { opacity: .45; }'),
+    'survol : estompage léger, reste lisible');
+  assert.ok(css.includes('.diagram-chain-bar { position: absolute;'), 'légende en surimpression absolue');
 });
 
 console.log(`\nschema-grosse-usine: ${passed} tests OK`);
