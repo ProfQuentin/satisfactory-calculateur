@@ -231,6 +231,7 @@
   var assistantInstance = null;
   var user = null, lastResult = null, currentView = 'calc', currentTab = 'schema', achPlatform = 'pc';
   var pendingPlanSave = false;
+  var pendingPlanName = null; /* nom choisi avant connexion, survit au retour Discord */
   var MAX_PLANS = 8;
 
   /* ===== Réglages avancés sauvegardés + suivi de progression =====
@@ -2061,46 +2062,104 @@
     var first = plans.filter(function (pl) { return pl.itemId; })[0];
     return (first ? itemName(first.itemId) : t('plan')) + ' — ' + new Date().toLocaleDateString();
   }
-  function savePlanFromDiagram(btn) {
-    var first = plans.filter(function (pl) { return pl.itemId && pl.rate > 0; })[0];
-    if (!first) { toast(t('pickItemHint')); return; }
-    if (!user) {
-      pendingPlanSave = true;
-      try { sessionStorage.setItem('sat-pending-plan-save', '1'); } catch (e) { /* ignore */ }
-      openAccount();
-      return;
-    }
+  /* Nom de plan propre : espaces resserrés, 80 caractères max (comme le
+     serveur), repli sur le nom automatique si vide. */
+  function cleanPlanName(name, fallback) {
+    var clean = String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 80).trim();
+    return clean || fallback || '';
+  }
+  /* Petite fenêtre de nom, réutilisée pour sauvegarder et renommer.
+     Résout avec le nom saisi (peut être vide), ou null si annulé. */
+  function askPlanName(initial, titleKey, hintKey) {
+    return new Promise(function (resolve) {
+      var modal = $('#plan-name-modal'), body = $('#plan-name-body');
+      $('#plan-name-title').textContent = t(titleKey);
+      body.innerHTML = '';
+      var input = document.createElement('input');
+      input.type = 'text'; input.maxLength = 80; input.value = initial || '';
+      input.className = 'plan-name-input'; input.autocomplete = 'off';
+      input.setAttribute('aria-label', t('planName'));
+      body.appendChild(field(t('planName'), input));
+      if (hintKey) body.appendChild(h('p', 'hint', t(hintKey)));
+      var row = h('div', 'btn-row plan-name-actions');
+      var okBtn = h('button', 'btn', t('save'));
+      var cancelBtn = h('button', 'btn btn-ghost', t('cancel'));
+      row.appendChild(okBtn); row.appendChild(cancelBtn);
+      body.appendChild(row);
+      modal.hidden = false;
+      function done(value) {
+        modal.hidden = true;
+        modal.removeEventListener('click', onBackdrop);
+        document.removeEventListener('keydown', onKey, true);
+        resolve(value);
+      }
+      function onBackdrop(ev) { if (ev.target === modal) done(null); }
+      function onKey(ev) {
+        if (ev.key === 'Escape') { ev.stopPropagation(); done(null); }
+        else if (ev.key === 'Enter' && document.activeElement === input) done(input.value);
+      }
+      okBtn.addEventListener('click', function () { done(input.value); });
+      cancelBtn.addEventListener('click', function () { done(null); });
+      modal.addEventListener('click', onBackdrop);
+      document.addEventListener('keydown', onKey, true);
+      setTimeout(function () { input.focus(); input.select(); }, 30);
+    });
+  }
+  function doSavePlan(name, btn, onDone) {
     if (btn) btn.disabled = true;
-    api('/api/plans', { method: 'POST', body: { name: defaultPlanName(), data: currentPlanData() } })
-      .then(function () { toast(t('planSaved')); })
+    api('/api/plans', { method: 'POST', body: { name: cleanPlanName(name, defaultPlanName()), data: currentPlanData() } })
+      .then(function () { toast(t('planSaved')); if (onDone) onDone(); })
       .catch(function (err) { toast(errorText(err)); })
       .then(function () { if (btn) btn.disabled = false; });
   }
+  function savePlanFromDiagram(btn) {
+    var first = plans.filter(function (pl) { return pl.itemId && pl.rate > 0; })[0];
+    if (!first) { toast(t('pickItemHint')); return; }
+    /* On demande le nom d'abord, même en invité : il survit à la
+       connexion, retour Discord compris. */
+    askPlanName(defaultPlanName(), 'saveThisPlan', 'emptyAutoName').then(function (name) {
+      if (name === null) return; /* annulé : rien n'est sauvegardé */
+      var chosen = cleanPlanName(name, defaultPlanName());
+      if (!user) {
+        pendingPlanSave = true;
+        pendingPlanName = chosen;
+        try {
+          sessionStorage.setItem('sat-pending-plan-save', '1');
+          sessionStorage.setItem('sat-pending-plan-name', chosen);
+        } catch (e) { /* ignore */ }
+        openAccount();
+        return;
+      }
+      doSavePlan(chosen, btn);
+    });
+  }
   function maybeSavePendingPlan() {
     var pending = pendingPlanSave;
-    try { pending = pending || sessionStorage.getItem('sat-pending-plan-save') === '1'; } catch (e) { /* ignore */ }
+    var name = pendingPlanName;
+    try {
+      pending = pending || sessionStorage.getItem('sat-pending-plan-save') === '1';
+      name = name || sessionStorage.getItem('sat-pending-plan-name');
+    } catch (e) { /* ignore */ }
     if (!pending || !user) return;
     pendingPlanSave = false;
-    try { sessionStorage.removeItem('sat-pending-plan-save'); } catch (e) { /* ignore */ }
-    savePlanFromDiagram(null);
+    pendingPlanName = null;
+    try {
+      sessionStorage.removeItem('sat-pending-plan-save');
+      sessionStorage.removeItem('sat-pending-plan-name');
+    } catch (e) { /* ignore */ }
+    doSavePlan(name, null);
     if (!$('#account-modal').hidden) renderAccount();
   }
   function saveSharedPlan() {
     if (!user) return;
-    var first = plans.filter(function (pl) { return pl.itemId; })[0];
-    var name = (first ? itemName(first.itemId) : t('plan')) + ' — ' + new Date().toLocaleDateString();
     var btn = $('#btn-save-shared');
-    if (btn) btn.disabled = true;
-    api('/api/plans', {
-      method: 'POST',
-      body: { name: name, data: currentPlanData() }
-    }).then(function () {
-      toast(t('planSaved'));
-      sharedPlanActive = false;
-      renderSharedBanner();
-    }).catch(function (err) {
-      toast(errorText(err));
-    }).then(function () { if (btn) btn.disabled = false; });
+    askPlanName(defaultPlanName(), 'saveThisPlan', 'emptyAutoName').then(function (name) {
+      if (name === null) return;
+      doSavePlan(name, btn, function () {
+        sharedPlanActive = false;
+        renderSharedBanner();
+      });
+    });
   }
 
   /* ================= Actualités officielles (fil Steam) =================
@@ -2364,7 +2423,7 @@
     saveRow.appendChild(planName);
     var saveBtn = h('button', 'btn', t('saveCurrentPlan'));
     saveBtn.addEventListener('click', function () {
-      var name = planName.value.trim() || (t('plan') + ' ' + new Date().toLocaleDateString());
+      var name = cleanPlanName(planName.value, t('plan') + ' ' + new Date().toLocaleDateString());
       saveBtn.disabled = true;
       api('/api/plans', {
         method: 'POST',
@@ -2444,7 +2503,22 @@
               .then(function () { showMsg(t('planDeleted')); loadSavedPlans(); })
               .catch(function (err) { showMsg(errorText(err), true); });
           });
-          row.appendChild(loadBtn); row.appendChild(overwriteBtn); row.appendChild(delBtn);
+          var renameBtn = h('button', 'btn btn-small btn-ghost', t('renamePlan'));
+          renameBtn.addEventListener('click', function () {
+            askPlanName(saved.name || '', 'renamePlan', null).then(function (name) {
+              if (name === null) return;
+              var chosen = cleanPlanName(name, saved.name || '');
+              if (!chosen || chosen === saved.name) return; /* vide ou inchangé */
+              renameBtn.disabled = true;
+              api('/api/plans/' + encodeURIComponent(saved.id), {
+                method: 'PUT', body: { name: chosen }
+              }).then(function () { showMsg(t('planRenamed')); toast(t('planRenamed')); loadSavedPlans(); })
+                .catch(function (err) { showMsg(errorText(err), true); })
+                .then(function () { renameBtn.disabled = false; });
+            });
+          });
+          row.appendChild(loadBtn); row.appendChild(renameBtn);
+          row.appendChild(overwriteBtn); row.appendChild(delBtn);
           plansList.appendChild(row);
         });
       }).catch(function (err) {

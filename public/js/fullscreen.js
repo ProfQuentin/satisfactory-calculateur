@@ -81,7 +81,7 @@
     document.body.classList.add('fs-view-open');
 
     /* Panneau boost + toast : embarqués dans le conteneur plein écran. */
-    ['node-boost-popover', 'toast'].forEach(function (id) {
+    ['node-boost-popover', 'toast', 'plan-name-modal'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el && !target.contains(el)) {
         active.moved.push({ el: el, parent: el.parentNode, next: el.nextSibling });

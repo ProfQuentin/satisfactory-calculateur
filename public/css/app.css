@@ -591,6 +591,12 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
   background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: .55rem .7rem;
 }
 .saved-plan-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.saved-plan-row { flex-wrap: wrap; }
+.plan-name-modal { z-index: 140; }
+.plan-name-card { width: min(420px, 100%); }
+.plan-name-input { width: 100%; box-sizing: border-box; font-size: 1rem; }
+.plan-name-actions { justify-content: flex-end; }
+.plan-name-actions .btn { min-height: 44px; }
 .danger-title { color: var(--danger); }
 
 /* ============ Toast + pied de page ============ */

@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link id="app-css" rel="stylesheet" href="css/app.css?v=20261227c">
+<link id="app-css" rel="stylesheet" href="css/app.css?v=20261227d">
 </head>
 <body>
 
@@ -288,6 +288,16 @@
   </div>
 </div>
 
+<!-- ===== Nom du plan (sauvegarde / renommage) ===== -->
+<div id="plan-name-modal" class="modal plan-name-modal" hidden role="dialog" aria-modal="true" aria-labelledby="plan-name-title">
+  <div class="modal-card plan-name-card">
+    <div class="modal-head">
+      <h2 id="plan-name-title">Sauvegarder ce plan</h2>
+    </div>
+    <div id="plan-name-body"></div>
+  </div>
+</div>
+
 <!-- ===== Pop-up nouvelle mise à jour du jeu ===== -->
 <div id="news-modal" class="modal news-modal" hidden role="dialog" aria-modal="true" aria-labelledby="news-modal-title">
   <div class="modal-card news-card">
@@ -325,7 +335,7 @@
 <script>
 (function () {
   'use strict';
-  var V = '20261227c';
+  var V = '20261227d';
   var FILES = [
     'js/data-items.js', 'js/data-recipes.js', 'js/data-alt.js',
     'js/data-world.js', 'js/data-map.js', 'js/data-guide.js',
@@ -372,6 +382,7 @@
           i18n.t('saveThisPlan') === 'saveThisPlan' ||
           i18n.t('surplusToDrain') === 'surplusToDrain' ||
           i18n.t('diagramHelp') === 'diagramHelp' ||
+          i18n.t('renamePlan') === 'renamePlan' ||
           typeof i18n.cleanNum !== 'function') return false;
       var eng = window.SAT_ENGINE;
       if (!eng || typeof eng.calculateInverse !== 'function' ||

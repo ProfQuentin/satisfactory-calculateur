@@ -286,8 +286,18 @@ async function main() {
   const autreCookie = r.cookie;
   r = await call('GET', '/api/plans', { cookie: autreCookie });
   check('les plans des autres sont invisibles', r.status === 200 && r.data.plans.length === 0);
+  r = await call('PUT', `/api/plans/${planId}`, { cookie: session1, body: { name: '  Mon usine à fer  ' } });
+  check('renommer seul : nom nettoyé, données préservées',
+    r.status === 200 && r.data.plan.name === 'Mon usine à fer' && r.data.plan.data.items.fer === 240);
+  r = await call('PUT', `/api/plans/${planId}`, { cookie: session1, body: { name: '   ' } });
+  check('renommer avec un nom vide = 400', r.status === 400 && r.data.error === 'INVALID_PLAN');
+  r = await call('PUT', `/api/plans/${planId}`, { cookie: session1, body: { name: 'x'.repeat(81) } });
+  check('renommer avec un nom trop long = 400', r.status === 400 && r.data.error === 'INVALID_PLAN');
+  r = await call('PUT', `/api/plans/${planId}`, { cookie: session1, body: { data: { items: { fer: 480 } } } });
+  check('écraser sans nom garde le nom renommé',
+    r.status === 200 && r.data.plan.name === 'Mon usine à fer' && r.data.plan.data.items.fer === 480);
   r = await call('PUT', `/api/plans/${planId}`, { cookie: autreCookie, body: { name: 'Volé' } });
-  check('modifier le plan d\'autrui = 404', r.status === 404);
+  check('renommer le plan d\'autrui = 404', r.status === 404);
   r = await call('DELETE', `/api/plans/${planId}`, { cookie: autreCookie });
   check('supprimer le plan d\'autrui = 404', r.status === 404);
 
