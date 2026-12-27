@@ -78,8 +78,8 @@ test('parcours : invité guidé, sauvegarde après connexion, écraser', () => {
 test('guide FR/EN et cache-busting à jour', () => {
   assert.ok(guide.includes('Sauvegarder ce plan'), 'guide FR');
   assert.ok(guide.includes('Save this plan'), 'guide EN');
-  assert.ok(html.includes("var V = '20261227d'"), 'version chargeur');
-  assert.ok(html.includes('css/app.css?v=20261227d'), 'version CSS');
+  assert.ok(html.includes("var V = '20261227e'"), 'version chargeur');
+  assert.ok(html.includes('css/app.css?v=20261227e'), 'version CSS');
   assert.ok(html.includes("i18n.t('saveThisPlan')"), 'sentinelle anti-mélange');
 });
 

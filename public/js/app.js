@@ -232,6 +232,10 @@
   var user = null, lastResult = null, currentView = 'calc', currentTab = 'schema', achPlatform = 'pc';
   var pendingPlanSave = false;
   var pendingPlanName = null; /* nom choisi avant connexion, survit au retour Discord */
+  var altFilter = 'all'; /* 'all' | 'unlocked' | 'locked' (recettes alternatives) */
+  var PROGRESS = window.SAT_PROGRESS || null;
+  var STATE_KEY = 'sat-progress-v1';
+  var saveStatus = { kind: 'idle', at: null }; /* idle|saving|saved|error */
   var MAX_PLANS = 8;
 
   /* ===== Réglages avancés sauvegardés + suivi de progression =====
@@ -341,13 +345,75 @@
       }
     }
   }
+  /* ===== Sauvegarde de la progression : jamais de coche perdue =====
+     Avant le 27/12, seul le compte sauvegardait palier/recettes/succès/
+     collectibles : en invité, tout vivait en mémoire et s'effaçait au
+     rechargement (seuls les réglages allaient dans le navigateur), et à
+     la connexion l'état du compte écrasait les coches faites en invité.
+     Maintenant : sauvegarde locale immédiate à chaque changement,
+     compte en plus si connecté, fusion (union) à la connexion. */
+  function persistLocalState() {
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify(
+        { v: 1, savedAt: Date.now(), state: state }));
+      if (saveStatus.kind !== 'saving') saveStatus = { kind: 'saved', at: Date.now() };
+    } catch (e) { /* navigateur plein ou bloqué : le compte reste le filet */ }
+    renderAltSaveStatus();
+  }
+  function loadLocalState() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); } catch (e) { /* ignore */ }
+    if (!raw || typeof raw !== 'object') return;
+    var saved = raw.state || raw;
+    if (PROGRESS) saved = PROGRESS.sanitizeState(saved);
+    applyState(saved);
+    if (raw.savedAt) saveStatus = { kind: 'saved', at: raw.savedAt };
+  }
+  function saveTimeText(at) {
+    var locales = { fr: 'fr-FR', en: 'en-GB', es: 'es-ES', ar: 'ar', sq: 'sq' };
+    try {
+      return new Intl.DateTimeFormat(locales[window.I18N.lang] || 'fr-FR',
+        { hour: '2-digit', minute: '2-digit' }).format(new Date(at || Date.now()));
+    } catch (e) { return ''; }
+  }
+  function renderAltSaveStatus() {
+    var el = $('#alt-save-status');
+    if (!el) return;
+    el.innerHTML = '';
+    el.classList.toggle('is-error', saveStatus.kind === 'error');
+    if (saveStatus.kind === 'saving') {
+      el.appendChild(h('span', null, t('altSaving')));
+    } else if (saveStatus.kind === 'error') {
+      el.appendChild(h('span', null, t('altSaveError')));
+    } else {
+      el.appendChild(h('span', null,
+        t(user ? 'altSavedAccount' : 'altSavedBrowser', { time: saveTimeText(saveStatus.at) })));
+    }
+    if (!user) {
+      el.appendChild(h('span', null, t('altLoginToSync')));
+      var btn = h('button', 'btn btn-small btn-ghost', t('login'));
+      btn.type = 'button';
+      btn.addEventListener('click', openAccount);
+      el.appendChild(btn);
+    }
+  }
   var syncTimer = null;
   function stateChanged() {
     updateExportCode();
+    persistLocalState(); /* immédiat, invité comme connecté */
     if (!user) return;
+    saveStatus = { kind: 'saving', at: saveStatus.at };
+    renderAltSaveStatus();
     clearTimeout(syncTimer);
     syncTimer = setTimeout(function () {
-      api('/api/state', { method: 'PUT', body: state }).catch(function () { /* silencieux, réessai au prochain changement */ });
+      api('/api/state', { method: 'PUT', body: state }).then(function () {
+        saveStatus = { kind: 'saved', at: Date.now() };
+        renderAltSaveStatus();
+      }).catch(function () {
+        /* Les coches restent dans le navigateur ; réessai au prochain changement. */
+        saveStatus = { kind: 'error', at: saveStatus.at };
+        renderAltSaveStatus();
+      });
     }, 800);
   }
 
@@ -1582,25 +1648,48 @@
     var it = ITEM_BY_ID[itemId];
     return it ? allLangTexts(it.raw || it).concat([itemName(it), it.id]) : [itemId];
   }
+  function renderAltFilterButtons() {
+    var unlocked = state.altUnlocked.length;
+    var counts = { all: ALT.length, unlocked: unlocked, locked: ALT.length - unlocked };
+    var keys = { all: 'altFilterAll', unlocked: 'altFilterUnlocked', locked: 'altFilterLocked' };
+    $$('#alt-filter [data-alt-filter]').forEach(function (btn) {
+      var mode = btn.dataset.altFilter;
+      var active = altFilter === mode;
+      btn.textContent = t(keys[mode], { n: fmt(counts[mode], 0) });
+      btn.classList.toggle('is-active', active);
+      btn.classList.toggle('btn-ghost', !active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
   function renderAlt() {
     var query = ($('#alt-search').value || '').trim();
-    var list = ALT.filter(function (r) {
+    var searched = ALT.filter(function (r) {
       if (!query) return true;
       var texts = allLangTexts(r.raw || r).concat([recipeName(r), r.id, machineName(r)]);
       r.outputs.forEach(function (o) { texts = texts.concat(itemAllNames(o.itemId)); });
       r.inputs.forEach(function (i) { texts = texts.concat(itemAllNames(i.itemId)); });
       return searchMatches(texts, query);
     });
+    /* Filtre débloquées / pas encore, combiné à la recherche. */
+    var list = PROGRESS ? PROGRESS.filterAlt(searched, state.altUnlocked, altFilter) : searched;
     var usable = ALT.filter(function (r) { return r.usableInCalc; }).length;
     $('#alt-counters').textContent =
       t('unlockedCount', { a: state.altUnlocked.length, b: ALT.length }) +
+      ' · ' + t('altFilterLocked', { n: fmt(ALT.length - state.altUnlocked.length, 0) }) +
       ' · ' + t('shownCount', { n: list.length }) +
       (usable !== ALT.length ? ' · ' + fmt(usable, 0) + ' / ' + fmt(ALT.length, 0) + ' ⚙' : '');
+    renderAltFilterButtons();
+    renderAltSaveStatus();
     renderAltBulk(list);
     var box = $('#alt-list');
     box.innerHTML = '';
     if (!ALT.length) { box.appendChild(h('p', 'empty-state', t('noData'))); return; }
-    if (!list.length) { box.appendChild(h('p', 'empty-state', t('noResult'))); return; }
+    if (!list.length) {
+      var emptyKey = !query && altFilter === 'unlocked' ? 'altNoneUnlocked'
+        : !query && altFilter === 'locked' ? 'altAllUnlocked' : 'noResult';
+      box.appendChild(h('p', 'empty-state', t(emptyKey)));
+      return;
+    }
     var groups = {};
     list.forEach(function (r) { var k = categoryKey(r); (groups[k] = groups[k] || []).push(r); });
     var preferred = Object.keys(ALT_CATEGORIES).length ? Object.keys(ALT_CATEGORIES) : CAT_ORDER;
@@ -1634,7 +1723,9 @@
               });
             }
             card.classList.toggle('is-unlocked', cb.checked);
-            stateChanged(); renderAltCountersOnly(); recalc();
+            stateChanged();
+            if (altFilter !== 'all') renderAlt(); else renderAltCountersOnly();
+            recalc();
           });
           lab.appendChild(cb);
           lab.appendChild(h('span', null, t('unlocked')));
@@ -1683,8 +1774,10 @@
     var shown = $$('.alt-card').length;
     $('#alt-counters').textContent =
       t('unlockedCount', { a: state.altUnlocked.length, b: ALT.length }) +
+      ' · ' + t('altFilterLocked', { n: fmt(ALT.length - state.altUnlocked.length, 0) }) +
       ' · ' + t('shownCount', { n: shown }) +
       (usable !== ALT.length ? ' · ' + fmt(usable, 0) + ' / ' + fmt(ALT.length, 0) + ' ⚙' : '');
+    renderAltFilterButtons();
   }
   function renderMaterials() {
     var query = ($('#mat-search').value || '').trim().toLowerCase();
@@ -1777,7 +1870,10 @@
   }
   function importCode(code) {
     var parsed = JSON.parse(decodeURIComponent(escape(atob(String(code).trim()))));
-    applyState(parsed.state || parsed);
+    var imported = parsed.state || parsed;
+    /* Fusion sans perte : importer un vieux code n'efface pas les
+       coches faites depuis. */
+    applyState(PROGRESS ? PROGRESS.mergeStates(state, imported) : imported);
     stateChanged();
     renderAll();
   }
@@ -2396,7 +2492,7 @@
     var logoutBtn = h('button', 'btn btn-ghost', t('logout'));
     logoutBtn.addEventListener('click', function () {
       api('/api/logout', { method: 'POST', body: {} }).catch(function () { /* session déjà fermée */ })
-        .then(function () { user = null; reviewDraftRating = 0; updateAccountBtn(); renderAccount(); renderReviewsIfActive(); });
+        .then(function () { user = null; reviewDraftRating = 0; updateAccountBtn(); renderAccount(); renderReviewsIfActive(); renderAltSaveStatus(); });
     });
     body.appendChild(logoutBtn);
     if (user.discord) {
@@ -2553,7 +2649,7 @@
       if (!window.confirm(t('deleteAccountConfirm'))) return;
       api('/api/delete-account', { method: 'POST', body: { pin: delPin.value.trim() } })
         .then(function () {
-          user = null; updateAccountBtn(); renderAccount(); toast(t('accountDeleted'));
+          user = null; updateAccountBtn(); renderAccount(); renderAltSaveStatus(); toast(t('accountDeleted'));
         })
         .catch(function (err) { showMsg(errorText(err), true); });
     });
@@ -2564,25 +2660,27 @@
     updateAccountBtn();
     reviewDraftRating = 0;
     renderReviewsIfActive();
+    /* État local d'avant connexion (coches faites en invité) : il sera
+       FUSIONNÉ avec celui du compte, jamais écrasé par lui. */
+    var localBefore = JSON.parse(JSON.stringify(state));
     return api('/api/state').then(function (data) {
       var s = data && data.state ? data.state : data;
-      var achCount = Array.isArray(s && s.achievements) ? s.achievements.length
-        : Object.keys((s && s.achievements) || {}).length;
-      var collCount = Array.isArray(s && s.collectibles) ? s.collectibles.length
-        : Object.keys((s && s.collectibles) || {}).length;
-      if (s && (s.tier != null || s.settings || (s.altUnlocked || []).length || collCount || achCount)) {
-        var serverHadSettings = !!(SETTINGS && SETTINGS.sanitizeSettings(s.settings));
-        applyState(s);
-        renderAll();
-        toast(t('stateSynced'));
-        /* Compte sans réglages mais choix déjà fait sur cet appareil :
-           on le pousse pour le retrouver sur les autres appareils. */
-        if (!serverHadSettings && state.settings) stateChanged();
-      } else {
-        /* compte neuf : on pousse l'état local courant */
-        return api('/api/state', { method: 'PUT', body: state }).catch(function () { /* ignore */ });
-      }
-    }).catch(function () { /* état indisponible : on garde le local */ });
+      var merged = PROGRESS ? PROGRESS.mergeStates(localBefore, s || {}) : (s || localBefore);
+      applyState(merged);
+      renderAll();
+      toast(t('stateSynced'));
+      /* On renvoie la fusion au compte : les coches invité y arrivent,
+         et un compte neuf reçoit l'état local courant. */
+      saveStatus = { kind: 'saving', at: saveStatus.at };
+      renderAltSaveStatus();
+      return api('/api/state', { method: 'PUT', body: state }).then(function () {
+        saveStatus = { kind: 'saved', at: Date.now() };
+        persistLocalState();
+      }).catch(function () {
+        saveStatus = { kind: 'error', at: saveStatus.at };
+        renderAltSaveStatus();
+      });
+    }).catch(function () { /* état indisponible : on garde le local, déjà sauvegardé */ });
   }
   function updateAccountBtn() {
     renderSharedBanner();
@@ -3121,6 +3219,7 @@
   /* ================= Initialisation ================= */
   function init() {
     loadData();
+    loadLocalState(); /* progression sauvegardée dans ce navigateur (recettes cochées comprises) */
     loadLocalSettings(); /* réglages sauvegardés, avant le premier calcul */
     window.I18N.setLang(window.I18N.detect());
     /* objet par défaut : plaque de fer si présente, sinon premier objet sélectionnable */
@@ -3296,6 +3395,12 @@
 
     /* Recettes alternatives / matériaux */
     $('#alt-search').addEventListener('input', renderAlt);
+    $$('#alt-filter [data-alt-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        altFilter = btn.dataset.altFilter;
+        renderAlt();
+      });
+    });
     $('#mat-search').addEventListener('input', renderMaterials);
 
     /* Progression : export / import */
@@ -3402,7 +3507,11 @@
     ta.remove();
   }
 
-  window.SAT_APP_DEBUG = { loadData: loadData, inverseFallback: inverseFallback,
+  window.SAT_APP_DEBUG = { loadData: loadData, loadLocalState: loadLocalState,
+    persistLocalState: persistLocalState, stateChanged: stateChanged,
+    getState: function () { return state; },
+    setAltFilter: function (m) { altFilter = m; },
+    inverseFallback: inverseFallback,
     drivenFallback: drivenFallback, normalizeDeposits: normalizeDeposits,
     setDeposits: function (d) { deposits = d; },
     getDeposits: function () { return deposits; } };

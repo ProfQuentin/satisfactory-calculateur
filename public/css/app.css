@@ -254,6 +254,14 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .counters { color: var(--accent); font-weight: 700; }
 .bulk-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 .8rem; }
 .bulk-actions .btn { min-height: 2.2rem; }
+/* Filtre recettes débloquées / pas encore + état de sauvegarde */
+.alt-filter { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 .5rem; }
+.alt-filter .btn { min-height: 2.2rem; }
+.alt-filter .btn.is-active { background: var(--accent); color: #1a1206; border-color: var(--accent); }
+.alt-save-status { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap;
+  margin: 0 0 .8rem; color: var(--green); font-weight: 600; font-size: .92rem; }
+.alt-save-status .btn { min-height: 2rem; }
+.alt-save-status.is-error { color: var(--danger, #e57373); }
 .bulk-actions-card { margin: .1rem 0 0; }
 .bulk-actions-card .btn { min-height: 1.9rem; padding: .2rem .55rem; font-size: .82rem; }
 .map-filter-bulk { margin: .6rem 0 0; }
