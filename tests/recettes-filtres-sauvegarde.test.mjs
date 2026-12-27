@@ -119,7 +119,7 @@ test('persistance invité : état complet dans le navigateur, chargé au démarr
   assert.ok(app.includes("var STATE_KEY = 'sat-progress-v1';"), 'clé navigateur');
   const persist = app.slice(app.indexOf('function persistLocalState'), app.indexOf('function loadLocalState'));
   assert.ok(persist.includes('localStorage.setItem(STATE_KEY'), 'écriture navigateur');
-  assert.ok(persist.includes('state: state'), 'état complet, recettes comprises');
+  assert.ok(persist.includes('state: personalSnapshot()'), 'état personnel complet, recettes comprises (jamais celui de l’usine)');
   const changed = app.slice(app.indexOf('function stateChanged()'), app.indexOf('/* ================= API comptes'));
   assert.ok(changed.includes('persistLocalState();'), 'sauvegarde locale à chaque changement');
   assert.ok(changed.indexOf('persistLocalState();') < changed.indexOf('if (!user) return;'),
@@ -137,7 +137,7 @@ test('connexion : fusion sans perte puis renvoi au compte', () => {
     'état invité capturé avant connexion');
   assert.ok(login.includes('PROGRESS.mergeStates(localBefore, s || {})'), 'fusion union');
   assert.ok(!login.includes('applyState(s);'), 'plus d’écrasement par le compte');
-  assert.ok(login.includes("api('/api/state', { method: 'PUT', body: state })"),
+  assert.ok(login.includes("api('/api/state', { method: 'PUT', body: personalSnapshot() })"),
     'fusion renvoyée au compte');
 });
 
@@ -163,8 +163,8 @@ test('style filtre + indicateur, retour à la ligne mobile, cache-busting', () =
   assert.ok(/\.alt-filter \.btn\.is-active \{ background: var\(--accent\);/.test(css),
     'filtre actif orange');
   assert.ok(/\.alt-save-status \{ display: flex;/.test(css), 'indicateur flexible');
-  assert.ok(html.includes("var V = '20261227g'"), 'chargeur version 20261227g');
-  assert.ok(html.includes('css/app.css?v=20261227g'), 'CSS version 20261227g');
+  assert.ok(html.includes("var V = '20261227h'"), 'chargeur version 20261227h');
+  assert.ok(html.includes('css/app.css?v=20261227h'), 'CSS version 20261227h');
   assert.ok(html.includes("i18n.t('altFilterUnlocked') === 'altFilterUnlocked'"),
     'sentinelle anti-mélange nouvelle clé');
   assert.equal((html.match(/js\/progress\.js/g) || []).length, 2,

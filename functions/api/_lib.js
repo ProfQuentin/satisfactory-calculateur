@@ -801,6 +801,22 @@ async function handleDeleteAccount(db, request) {
     await db.prepare('DELETE FROM review_reports WHERE reporter_id = ?').bind(userId).run();
     await db.prepare('DELETE FROM reviews WHERE user_id = ?').bind(userId).run();
   } catch { /* migration 0003 pas encore jouée */ }
+  try {
+    // Espace collaboratif : ses usines partent avec le compte, ses
+    // messages aussi ; les plans des usines des autres restent,
+    // simplement sans auteur.
+    const owned = await db.prepare('SELECT id FROM collab_factories WHERE owner_id = ?').bind(userId).all();
+    for (const f of owned.results || []) {
+      await db.prepare('DELETE FROM collab_messages WHERE factory_id = ?').bind(f.id).run();
+      await db.prepare('DELETE FROM collab_plans WHERE factory_id = ?').bind(f.id).run();
+      await db.prepare('DELETE FROM collab_members WHERE factory_id = ?').bind(f.id).run();
+      await db.prepare('DELETE FROM collab_factories WHERE id = ?').bind(f.id).run();
+    }
+    await db.prepare('DELETE FROM collab_messages WHERE author_id = ?').bind(userId).run();
+    await db.prepare('UPDATE collab_plans SET author_id = NULL WHERE author_id = ?').bind(userId).run();
+    await db.prepare('UPDATE collab_plans SET updated_by = NULL WHERE updated_by = ?').bind(userId).run();
+    await db.prepare('DELETE FROM collab_members WHERE user_id = ?').bind(userId).run();
+  } catch { /* migration 0004 pas encore jouée */ }
   await db.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
   return json({ ok: true }, 200, { 'Set-Cookie': clearedCookie() });
 }
@@ -1064,6 +1080,635 @@ async function handleRestoreReview(db, request, reviewId) {
   }
 }
 
+
+// ------------------------------------------------------------
+// Espace collaboratif (migration 0004) : usines partagées
+//
+// Modèle de données :
+//   collab_factories : usine nommée, plateforme ps5 (4 membres max)
+//     ou pc (16 max), code d'invitation unique non devinable,
+//     progression partagée JSON {tier, altUnlocked} + révision.
+//   collab_members   : role 'admin' (créateur, seul à pouvoir virer
+//     un membre, régénérer le code, supprimer l'usine) ou 'member'.
+//   collab_plans     : plans de l'usine, revision anti-conflit :
+//     une sauvegarde basée sur une révision périmée est refusée
+//     (409 PLAN_CONFLICT), jamais d'écrasement silencieux.
+//   collab_messages  : discussion sous chaque plan, 500 derniers
+//     messages conservés par plan (élagage après chaque envoi).
+// Progression partagée : à la création elle part de celle du
+// créateur, à l'adhésion elle fusionne en union (palier le plus
+// avancé, recettes réunies) : on ne perd jamais une coche. En cas
+// d'écriture concurrente (révision périmée), union aussi plutôt
+// qu'écrasement ; décocher seul reste possible (révision à jour).
+// Avant la migration : GET liste répond {available:false}, les
+// autres routes COLLAB_NOT_READY, le reste du site est intact.
+// ------------------------------------------------------------
+
+const LIMIT_COLLAB = 8 * 1024;
+const COLLAB_MAX_CREATED = 10;    // usines créées par utilisateur
+const COLLAB_MAX_JOINED = 20;     // usines rejointes au total
+const COLLAB_MAX_PLANS = 50;      // plans par usine
+const COLLAB_MAX_MESSAGES = 500;  // messages conservés par plan
+const COLLAB_MSG_MAX_LEN = 500;
+const COLLAB_PLATFORMS = { ps5: 4, pc: 16 };
+
+function collabNotReady(e) {
+  return /no such table: collab_/i.test(String(e && e.message));
+}
+
+// Code d'invitation : 8 caractères sans ambiguïté (pas de 0/O/1/I/L),
+// affichés XXXX-XXXX. 31^8 ≈ 8,5e11 combinaisons : non devinable,
+// et les tentatives d'adhésion sont limitées en rythme.
+const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newInviteCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  let code = '';
+  for (const b of bytes) code += INVITE_ALPHABET[b % INVITE_ALPHABET.length];
+  return code.slice(0, 4) + '-' + code.slice(4);
+}
+function normalizeInviteCode(raw) {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (clean.length !== 8) return null;
+  return clean.slice(0, 4) + '-' + clean.slice(4);
+}
+
+function validFactoryName(name) {
+  if (typeof name !== 'string') return null;
+  const trimmed = name.trim().replace(/\s+/g, ' ');
+  if (trimmed.length < 2 || trimmed.length > 40) return null;
+  return trimmed;
+}
+
+// Progression partagée propre : {tier: null|0..9, altUnlocked: [ids]}.
+function sanitizeCollabProgress(raw) {
+  const p = isPlainObject(raw) ? raw : {};
+  let tier = null;
+  if (p.tier !== null && p.tier !== undefined) {
+    const n = parseInt(p.tier, 10);
+    if (Number.isInteger(n) && n >= 0 && n <= 9) tier = n;
+  }
+  const seen = new Set();
+  const alt = [];
+  if (Array.isArray(p.altUnlocked)) {
+    for (const id of p.altUnlocked) {
+      const s = String(id == null ? '' : id).slice(0, 80);
+      if (s && !seen.has(s)) { seen.add(s); alt.push(s); }
+      if (alt.length >= 300) break;
+    }
+  }
+  return { tier, altUnlocked: alt };
+}
+function mergeCollabProgress(a, b) {
+  const pa = sanitizeCollabProgress(a), pb = sanitizeCollabProgress(b);
+  return {
+    tier: pa.tier === null ? pb.tier : pb.tier === null ? pa.tier : Math.max(pa.tier, pb.tier),
+    altUnlocked: [...new Set([...pa.altUnlocked, ...pb.altUnlocked])],
+  };
+}
+function parseCollabProgress(text) {
+  try { return sanitizeCollabProgress(JSON.parse(text)); }
+  catch { return { tier: null, altUnlocked: [] }; }
+}
+
+function factoryToJson(row, role) {
+  return {
+    id: row.id, name: row.name, platform: row.platform,
+    maxMembers: row.max_members,
+    memberCount: row.member_count != null ? row.member_count : undefined,
+    planCount: row.plan_count != null ? row.plan_count : undefined,
+    role: role || row.role || 'member',
+    isAdmin: (role || row.role) === 'admin',
+    ownerId: row.owner_id,
+    inviteCode: row.invite_code,
+    progress: parseCollabProgress(row.progress_data),
+    progressRevision: row.progress_revision,
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+function collabPlanToJson(row, withData) {
+  const out = {
+    id: row.id, factoryId: row.factory_id, name: row.name,
+    authorId: row.author_id, authorName: row.author_name,
+    updatedBy: row.updated_by, updatedByName: row.updated_by_name,
+    revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+  if (withData) {
+    try { out.data = JSON.parse(row.data); } catch { out.data = null; }
+  }
+  return out;
+}
+
+// Appartenance vérifiée côté serveur sur CHAQUE route d'usine.
+// Non-membre = 404 : on ne révèle même pas que l'usine existe.
+async function collabMembership(db, factoryId, userId) {
+  const row = await db
+    .prepare(
+      `SELECT f.*, m.role,
+              (SELECT COUNT(*) FROM collab_members cm WHERE cm.factory_id = f.id) AS member_count,
+              (SELECT COUNT(*) FROM collab_plans cp WHERE cp.factory_id = f.id) AS plan_count
+       FROM collab_factories f JOIN collab_members m ON m.factory_id = f.id
+       WHERE f.id = ? AND m.user_id = ?`,
+    )
+    .bind(factoryId, userId)
+    .first();
+  return row || null;
+}
+
+async function collabMembersList(db, factoryId) {
+  // Avatar Discord si les colonnes existent (migration 0002), sinon sans.
+  for (const sql of [
+    `SELECT m.user_id, m.role, m.joined_at, u.username, u.discord_id, u.discord_avatar
+     FROM collab_members m JOIN users u ON u.id = m.user_id
+     WHERE m.factory_id = ? ORDER BY m.joined_at ASC`,
+    `SELECT m.user_id, m.role, m.joined_at, u.username, NULL AS discord_id, NULL AS discord_avatar
+     FROM collab_members m JOIN users u ON u.id = m.user_id
+     WHERE m.factory_id = ? ORDER BY m.joined_at ASC`,
+  ]) {
+    try {
+      const { results } = await db.prepare(sql).bind(factoryId).all();
+      return (results || []).map((r) => ({
+        userId: r.user_id, username: r.username, role: r.role, joinedAt: r.joined_at,
+        avatarUrl: r.discord_id ? discordAvatarUrl(r.discord_id, r.discord_avatar) : null,
+      }));
+    } catch (e) {
+      if (collabNotReady(e)) throw e;
+      /* colonnes Discord absentes : requête suivante */
+    }
+  }
+  return [];
+}
+
+async function collabFactoryDetail(db, factoryRow) {
+  const members = await collabMembersList(db, factoryRow.id);
+  const { results } = await db
+    .prepare('SELECT id, factory_id, name, author_id, author_name, updated_by, updated_by_name, revision, created_at, updated_at FROM collab_plans WHERE factory_id = ? ORDER BY updated_at DESC')
+    .bind(factoryRow.id)
+    .all();
+  return {
+    factory: factoryToJson(factoryRow),
+    members,
+    plans: (results || []).map((r) => collabPlanToJson(r, false)),
+  };
+}
+
+async function handleListFactories(db, request) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  try {
+    const { results } = await db
+      .prepare(
+        `SELECT f.*, m.role,
+                (SELECT COUNT(*) FROM collab_members cm WHERE cm.factory_id = f.id) AS member_count,
+                (SELECT COUNT(*) FROM collab_plans cp WHERE cp.factory_id = f.id) AS plan_count
+         FROM collab_factories f JOIN collab_members m ON m.factory_id = f.id
+         WHERE m.user_id = ? ORDER BY f.updated_at DESC`,
+      )
+      .bind(auth.user.id)
+      .all();
+    return json({ available: true, factories: (results || []).map((r) => factoryToJson(r)) });
+  } catch (e) {
+    if (collabNotReady(e)) return json({ available: false, factories: [] });
+    throw e;
+  }
+}
+
+async function handleCreateFactory(db, request) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  if (reviewRateLimited('collab-create:' + auth.user.id, 20, 60 * 60 * 1000)) {
+    return error('RATE_LIMITED', 429);
+  }
+  const { body, response } = await readJson(request, LIMIT_COLLAB);
+  if (response) return response;
+  const name = validFactoryName(body.name);
+  if (!name) return error('INVALID_FACTORY_NAME', 400);
+  const platform = body.platform === 'pc' ? 'pc' : body.platform === 'ps5' ? 'ps5' : null;
+  if (!platform) return error('INVALID_PLATFORM', 400);
+  try {
+    const owned = await db.prepare('SELECT COUNT(*) AS c FROM collab_factories WHERE owner_id = ?')
+      .bind(auth.user.id).first();
+    if (owned && owned.c >= COLLAB_MAX_CREATED) return error('FACTORY_LIMIT', 409);
+    const joined = await db.prepare('SELECT COUNT(*) AS c FROM collab_members WHERE user_id = ?')
+      .bind(auth.user.id).first();
+    if (joined && joined.c >= COLLAB_MAX_JOINED) return error('FACTORY_LIMIT', 409);
+    const progress = sanitizeCollabProgress(body.progress);
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    let inviteCode = null;
+    for (let attempt = 0; attempt < 5 && !inviteCode; attempt++) {
+      const candidate = newInviteCode();
+      try {
+        await db
+          .prepare('INSERT INTO collab_factories (id, name, platform, max_members, invite_code, owner_id, progress_data, progress_revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
+          .bind(id, name, platform, COLLAB_PLATFORMS[platform], candidate, auth.user.id, JSON.stringify(progress), now, now)
+          .run();
+        inviteCode = candidate;
+      } catch (e) {
+        if (!/UNIQUE/i.test(String(e && e.message))) throw e;
+        /* collision de code (rarissime) : on retire un code */
+      }
+    }
+    if (!inviteCode) return error('INTERNAL', 500);
+    await db.prepare('INSERT INTO collab_members (factory_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)')
+      .bind(id, auth.user.id, 'admin', now).run();
+    const row = await collabMembership(db, id, auth.user.id);
+    return json(await collabFactoryDetail(db, row), 201);
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleJoinFactory(db, request) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  if (reviewRateLimited('collab-join:' + auth.user.id, 10, 10 * 60 * 1000) ||
+      reviewRateLimited('collab-join-ip:' + clientIp(request), 30, 10 * 60 * 1000)) {
+    return error('RATE_LIMITED', 429);
+  }
+  const { body, response } = await readJson(request, LIMIT_COLLAB);
+  if (response) return response;
+  const code = normalizeInviteCode(body.code);
+  if (!code) return error('INVALID_CODE', 400);
+  try {
+    const factory = await db.prepare('SELECT * FROM collab_factories WHERE invite_code = ?').bind(code).first();
+    if (!factory) return error('INVALID_CODE', 404);
+    const existing = await collabMembership(db, factory.id, auth.user.id);
+    const incoming = sanitizeCollabProgress(body.progress);
+    if (!existing) {
+      const count = await db.prepare('SELECT COUNT(*) AS c FROM collab_members WHERE factory_id = ?')
+        .bind(factory.id).first();
+      if (count && count.c >= factory.max_members) return error('FACTORY_FULL', 409);
+      const joined = await db.prepare('SELECT COUNT(*) AS c FROM collab_members WHERE user_id = ?')
+        .bind(auth.user.id).first();
+      if (joined && joined.c >= COLLAB_MAX_JOINED) return error('FACTORY_LIMIT', 409);
+      await db.prepare('INSERT INTO collab_members (factory_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)')
+        .bind(factory.id, auth.user.id, 'member', Date.now()).run();
+    }
+    // Fusion sans perte : les coches du nouvel arrivant rejoignent
+    // la progression de l'usine (et inversement via la réponse).
+    const merged = mergeCollabProgress(parseCollabProgress(factory.progress_data), incoming);
+    if (JSON.stringify(merged) !== JSON.stringify(parseCollabProgress(factory.progress_data))) {
+      await db.prepare('UPDATE collab_factories SET progress_data = ?, progress_revision = progress_revision + 1, updated_at = ? WHERE id = ?')
+        .bind(JSON.stringify(merged), Date.now(), factory.id).run();
+    }
+    const row = await collabMembership(db, factory.id, auth.user.id);
+    const detail = await collabFactoryDetail(db, row);
+    detail.alreadyMember = !!existing;
+    return json(detail, existing ? 200 : 201);
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleGetFactory(db, request, factoryId) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    return json(await collabFactoryDetail(db, row));
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleDeleteFactory(db, request, factoryId) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    if (row.role !== 'admin') return error('FORBIDDEN', 403);
+    await db.prepare('DELETE FROM collab_messages WHERE factory_id = ?').bind(factoryId).run();
+    await db.prepare('DELETE FROM collab_plans WHERE factory_id = ?').bind(factoryId).run();
+    await db.prepare('DELETE FROM collab_members WHERE factory_id = ?').bind(factoryId).run();
+    await db.prepare('DELETE FROM collab_factories WHERE id = ?').bind(factoryId).run();
+    return json({ ok: true });
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleRegenerateCode(db, request, factoryId) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    if (row.role !== 'admin') return error('FORBIDDEN', 403);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const candidate = newInviteCode();
+      try {
+        await db.prepare('UPDATE collab_factories SET invite_code = ?, updated_at = ? WHERE id = ?')
+          .bind(candidate, Date.now(), factoryId).run();
+        return json({ inviteCode: candidate });
+      } catch (e) {
+        if (!/UNIQUE/i.test(String(e && e.message))) throw e;
+      }
+    }
+    return error('INTERNAL', 500);
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleKickMember(db, request, _param, _env, _ctx, match) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  const factoryId = decodeURIComponent(match[1]);
+  const targetId = decodeURIComponent(match[2]);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    if (row.role !== 'admin') return error('FORBIDDEN', 403);
+    if (targetId === auth.user.id || targetId === row.owner_id) return error('CANNOT_KICK_ADMIN', 400);
+    const result = await db.prepare('DELETE FROM collab_members WHERE factory_id = ? AND user_id = ?')
+      .bind(factoryId, targetId).run();
+    if (!result.meta || result.meta.changes === 0) return error('NOT_FOUND', 404);
+    return json({ ok: true });
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleLeaveFactory(db, request, factoryId) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    if (row.role === 'admin') return error('ADMIN_CANNOT_LEAVE', 400);
+    await db.prepare('DELETE FROM collab_members WHERE factory_id = ? AND user_id = ?')
+      .bind(factoryId, auth.user.id).run();
+    return json({ ok: true });
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handlePutFactoryProgress(db, request, factoryId) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  const { body, response } = await readJson(request, LIMIT_COLLAB);
+  if (response) return response;
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    const incoming = sanitizeCollabProgress(body.progress);
+    const current = parseCollabProgress(row.progress_data);
+    const baseRevision = parseInt(body.baseRevision, 10);
+    // Révision à jour : l'état envoyé fait foi (décocher marche).
+    // Révision périmée (un pote a coché entre-temps) : union sans perte.
+    const next = baseRevision === row.progress_revision
+      ? incoming
+      : mergeCollabProgress(current, incoming);
+    const now = Date.now();
+    await db.prepare('UPDATE collab_factories SET progress_data = ?, progress_revision = progress_revision + 1, updated_at = ? WHERE id = ?')
+      .bind(JSON.stringify(next), now, factoryId).run();
+    return json({ progress: next, progressRevision: row.progress_revision + 1, merged: baseRevision !== row.progress_revision });
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleCreateCollabPlan(db, request, factoryId) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  const { body, response } = await readJson(request, LIMIT_PLAN);
+  if (response) return response;
+  const name = validPlanName(body.name);
+  if (!name || body.data === undefined || body.data === null) return error('INVALID_PLAN', 400);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    const count = await db.prepare('SELECT COUNT(*) AS c FROM collab_plans WHERE factory_id = ?')
+      .bind(factoryId).first();
+    if (count && count.c >= COLLAB_MAX_PLANS) return error('PLAN_LIMIT', 409);
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    await db
+      .prepare('INSERT INTO collab_plans (id, factory_id, name, data, author_id, author_name, updated_by, updated_by_name, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
+      .bind(id, factoryId, name, JSON.stringify(body.data), auth.user.id, auth.user.username, auth.user.id, auth.user.username, now, now)
+      .run();
+    await db.prepare('UPDATE collab_factories SET updated_at = ? WHERE id = ?').bind(now, factoryId).run();
+    const plan = await db.prepare('SELECT * FROM collab_plans WHERE id = ?').bind(id).first();
+    return json({ plan: collabPlanToJson(plan, true) }, 201);
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleGetCollabPlan(db, request, _param, _env, _ctx, match) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  const factoryId = decodeURIComponent(match[1]);
+  const planId = decodeURIComponent(match[2]);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    const plan = await db.prepare('SELECT * FROM collab_plans WHERE id = ? AND factory_id = ?')
+      .bind(planId, factoryId).first();
+    if (!plan) return error('NOT_FOUND', 404);
+    return json({ plan: collabPlanToJson(plan, true), factory: factoryToJson(row) });
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleUpdateCollabPlan(db, request, _param, _env, _ctx, match) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  const factoryId = decodeURIComponent(match[1]);
+  const planId = decodeURIComponent(match[2]);
+  const { body, response } = await readJson(request, LIMIT_PLAN);
+  if (response) return response;
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    const existing = await db.prepare('SELECT * FROM collab_plans WHERE id = ? AND factory_id = ?')
+      .bind(planId, factoryId).first();
+    if (!existing) return error('NOT_FOUND', 404);
+    let name = existing.name;
+    if (body.name !== undefined) {
+      name = validPlanName(body.name);
+      if (!name) return error('INVALID_PLAN', 400);
+    }
+    let dataText = existing.data;
+    if (body.data !== undefined) {
+      if (body.data === null) return error('INVALID_PLAN', 400);
+      dataText = JSON.stringify(body.data);
+    }
+    const baseRevision = parseInt(body.baseRevision, 10);
+    if (!Number.isInteger(baseRevision)) return error('REVISION_REQUIRED', 400);
+    const now = Date.now();
+    // Écriture conditionnée à la révision : si un pote a sauvegardé
+    // entre-temps, changes = 0 et on renvoie sa version (409).
+    const result = await db
+      .prepare('UPDATE collab_plans SET name = ?, data = ?, updated_by = ?, updated_by_name = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND factory_id = ? AND revision = ?')
+      .bind(name, dataText, auth.user.id, auth.user.username, now, planId, factoryId, baseRevision)
+      .run();
+    if (!result.meta || result.meta.changes === 0) {
+      const current = await db.prepare('SELECT * FROM collab_plans WHERE id = ? AND factory_id = ?')
+        .bind(planId, factoryId).first();
+      return error('PLAN_CONFLICT', 409, { plan: current ? collabPlanToJson(current, false) : null });
+    }
+    await db.prepare('UPDATE collab_factories SET updated_at = ? WHERE id = ?').bind(now, factoryId).run();
+    const plan = await db.prepare('SELECT * FROM collab_plans WHERE id = ?').bind(planId).first();
+    return json({ plan: collabPlanToJson(plan, true) });
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleDeleteCollabPlan(db, request, _param, _env, _ctx, match) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  const factoryId = decodeURIComponent(match[1]);
+  const planId = decodeURIComponent(match[2]);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    const plan = await db.prepare('SELECT * FROM collab_plans WHERE id = ? AND factory_id = ?')
+      .bind(planId, factoryId).first();
+    if (!plan) return error('NOT_FOUND', 404);
+    // Suppression : l'auteur du plan ou l'admin de l'usine.
+    if (plan.author_id !== auth.user.id && row.role !== 'admin') return error('FORBIDDEN', 403);
+    await db.prepare('DELETE FROM collab_messages WHERE plan_id = ?').bind(planId).run();
+    await db.prepare('DELETE FROM collab_plans WHERE id = ? AND factory_id = ?').bind(planId, factoryId).run();
+    return json({ ok: true });
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+function collabMessageToJson(row, viewerId) {
+  return {
+    id: row.id, planId: row.plan_id, body: row.body,
+    authorId: row.author_id, authorName: row.author_name,
+    createdAt: row.created_at, mine: row.author_id === viewerId,
+  };
+}
+
+async function handleListMessages(db, request, _param, _env, _ctx, match) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  const factoryId = decodeURIComponent(match[1]);
+  const planId = decodeURIComponent(match[2]);
+  const url = new URL(request.url);
+  const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 50));
+  const before = parseInt(url.searchParams.get('before'), 10);
+  const after = parseInt(url.searchParams.get('after'), 10);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    const plan = await db.prepare('SELECT id FROM collab_plans WHERE id = ? AND factory_id = ?')
+      .bind(planId, factoryId).first();
+    if (!plan) return error('NOT_FOUND', 404);
+    let results;
+    if (Number.isInteger(after)) {
+      // Rafraîchissement : seulement les messages plus récents.
+      const res = await db
+        .prepare('SELECT * FROM collab_messages WHERE plan_id = ? AND created_at > ? ORDER BY created_at ASC, id ASC LIMIT ?')
+        .bind(planId, after, limit).all();
+      results = res.results || [];
+      return json({ messages: results.map((r) => collabMessageToJson(r, auth.user.id)), hasMore: false });
+    }
+    if (Number.isInteger(before)) {
+      const res = await db
+        .prepare('SELECT * FROM collab_messages WHERE plan_id = ? AND created_at < ? ORDER BY created_at DESC, id DESC LIMIT ?')
+        .bind(planId, before, limit + 1).all();
+      results = res.results || [];
+    } else {
+      const res = await db
+        .prepare('SELECT * FROM collab_messages WHERE plan_id = ? ORDER BY created_at DESC, id DESC LIMIT ?')
+        .bind(planId, limit + 1).all();
+      results = res.results || [];
+    }
+    const hasMore = results.length > limit;
+    const page = results.slice(0, limit).reverse();
+    return json({ messages: page.map((r) => collabMessageToJson(r, auth.user.id)), hasMore });
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handlePostMessage(db, request, _param, _env, _ctx, match) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  if (reviewRateLimited('collab-msg:' + auth.user.id, 15, 60 * 1000)) {
+    return error('RATE_LIMITED', 429);
+  }
+  const factoryId = decodeURIComponent(match[1]);
+  const planId = decodeURIComponent(match[2]);
+  const { body, response } = await readJson(request, LIMIT_COLLAB);
+  if (response) return response;
+  const text = typeof body.body === 'string'
+    ? body.body.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+    : '';
+  if (!text) return error('INVALID_MESSAGE', 400);
+  if (text.length > COLLAB_MSG_MAX_LEN) return error('MESSAGE_TOO_LONG', 400);
+  if (/(.)\1{20,}/.test(text)) return error('MESSAGE_SPAM', 400);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    const plan = await db.prepare('SELECT id FROM collab_plans WHERE id = ? AND factory_id = ?')
+      .bind(planId, factoryId).first();
+    if (!plan) return error('NOT_FOUND', 404);
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    await db
+      .prepare('INSERT INTO collab_messages (id, factory_id, plan_id, author_id, author_name, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, factoryId, planId, auth.user.id, auth.user.username, text, now)
+      .run();
+    // Plafond : seuls les 500 derniers messages du plan sont conservés.
+    await db
+      .prepare('DELETE FROM collab_messages WHERE plan_id = ? AND id IN (SELECT id FROM collab_messages WHERE plan_id = ? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)')
+      .bind(planId, planId, COLLAB_MAX_MESSAGES)
+      .run();
+    const msg = await db.prepare('SELECT * FROM collab_messages WHERE id = ?').bind(id).first();
+    return json({ message: collabMessageToJson(msg, auth.user.id) }, 201);
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
+async function handleDeleteMessage(db, request, _param, _env, _ctx, match) {
+  const auth = await authenticate(db, request);
+  if (!auth) return error('UNAUTHORIZED', 401);
+  const factoryId = decodeURIComponent(match[1]);
+  const planId = decodeURIComponent(match[2]);
+  const messageId = decodeURIComponent(match[3]);
+  try {
+    const row = await collabMembership(db, factoryId, auth.user.id);
+    if (!row) return error('NOT_FOUND', 404);
+    const msg = await db.prepare('SELECT * FROM collab_messages WHERE id = ? AND plan_id = ? AND factory_id = ?')
+      .bind(messageId, planId, factoryId).first();
+    if (!msg) return error('NOT_FOUND', 404);
+    // Son propre message, ou n'importe lequel pour l'admin.
+    if (msg.author_id !== auth.user.id && row.role !== 'admin') return error('FORBIDDEN', 403);
+    await db.prepare('DELETE FROM collab_messages WHERE id = ?').bind(messageId).run();
+    return json({ ok: true });
+  } catch (e) {
+    if (collabNotReady(e)) return error('COLLAB_NOT_READY', 503);
+    throw e;
+  }
+}
+
 // ------------------------------------------------------------
 // Routeur principal (appelé par [[path]].js)
 // ------------------------------------------------------------
@@ -1091,6 +1736,22 @@ const ROUTES = [
   { method: 'DELETE', pattern: /^\/api\/reviews\/([\w-]{1,64})$/, handler: handleDeleteReview },
   { method: 'POST', pattern: /^\/api\/reviews\/([\w-]{1,64})\/report$/, handler: handleReportReview },
   { method: 'POST', pattern: /^\/api\/reviews\/([\w-]{1,64})\/restore$/, handler: handleRestoreReview },
+  { method: 'GET', pattern: /^\/api\/collab\/factories$/, handler: handleListFactories },
+  { method: 'POST', pattern: /^\/api\/collab\/factories$/, handler: handleCreateFactory },
+  { method: 'POST', pattern: /^\/api\/collab\/join$/, handler: handleJoinFactory },
+  { method: 'GET', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})$/, handler: handleGetFactory },
+  { method: 'DELETE', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})$/, handler: handleDeleteFactory },
+  { method: 'POST', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/regenerate-code$/, handler: handleRegenerateCode },
+  { method: 'POST', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/leave$/, handler: handleLeaveFactory },
+  { method: 'DELETE', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/members\/([\w-]{1,64})$/, handler: handleKickMember },
+  { method: 'PUT', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/progress$/, handler: handlePutFactoryProgress },
+  { method: 'POST', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/plans$/, handler: handleCreateCollabPlan },
+  { method: 'GET', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/plans\/([\w-]{1,64})$/, handler: handleGetCollabPlan },
+  { method: 'PUT', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/plans\/([\w-]{1,64})$/, handler: handleUpdateCollabPlan },
+  { method: 'DELETE', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/plans\/([\w-]{1,64})$/, handler: handleDeleteCollabPlan },
+  { method: 'GET', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/plans\/([\w-]{1,64})\/messages$/, handler: handleListMessages },
+  { method: 'POST', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/plans\/([\w-]{1,64})\/messages$/, handler: handlePostMessage },
+  { method: 'DELETE', pattern: /^\/api\/collab\/factories\/([\w-]{1,64})\/plans\/([\w-]{1,64})\/messages\/([\w-]{1,64})$/, handler: handleDeleteMessage },
 ];
 
 // Actualités Steam : publiques, sans compte et sans base de données.
@@ -1117,7 +1778,7 @@ export async function handleRequest(request, env, ctx) {
   }
   try {
     const match = path.match(route.pattern);
-    return await route.handler(env && env.DB, request, match && match[1] ? decodeURIComponent(match[1]) : undefined, env, ctx);
+    return await route.handler(env && env.DB, request, match && match[1] ? decodeURIComponent(match[1]) : undefined, env, ctx, match);
   } catch (e) {
     console.error('API error:', e);
     return error('INTERNAL', 500);

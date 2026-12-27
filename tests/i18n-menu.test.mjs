@@ -1,4 +1,4 @@
-// Menu regroupé en 3 sections : clés présentes dans les 5 langues,
+// Menu regroupé en 4 sections : clés présentes dans les 5 langues,
 // libellés courts avec majuscule initiale, structure HTML dans l'ordre.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -12,8 +12,8 @@ vm.runInContext(readFileSync(root + 'public/js/i18n.js', 'utf8'), sandbox);
 const { DICT, LANGS } = sandbox.I18N;
 const html = readFileSync(root + 'public/index.html', 'utf8');
 
-const sectionKeys = ['menuFactory', 'menuAdventure', 'menuDiscover'];
-const labelKeys = ['calculator', 'mapBestiary', 'altRecipes', 'myProgress', 'achievements', 'guide', 'lore', 'reviews', 'about', 'language'];
+const sectionKeys = ['menuFactory', 'menuAdventure', 'menuTeam', 'menuDiscover'];
+const labelKeys = ['calculator', 'mapBestiary', 'altRecipes', 'myProgress', 'achievements', 'collab', 'guide', 'lore', 'reviews', 'about', 'language'];
 for (const key of [...sectionKeys, ...labelKeys]) {
   for (const lang of LANGS) {
     const v = DICT[lang][key];
@@ -31,10 +31,13 @@ assert.strictEqual(DICT.fr.reviews, 'Avis des joueurs');
 assert.strictEqual(DICT.fr.menuFactory, 'L’usine');
 assert.strictEqual(DICT.fr.menuAdventure, 'Mon aventure');
 assert.strictEqual(DICT.fr.menuDiscover, 'Découvrir');
+assert.strictEqual(DICT.fr.menuTeam, 'En équipe');
+assert.strictEqual(DICT.fr.collab, 'Espace collaboratif');
 
-// Structure : 3 sections dans l'ordre, vues regroupées, langue + à propos en bas
+// Structure : 4 sections dans l'ordre, vues regroupées, langue + à propos en bas
 const order = ['menuFactory', 'data-view="calc"', 'data-view="alt"', 'data-view="map"',
   'menuAdventure', 'data-view="progress"', 'data-view="achievements"',
+  'menuTeam', 'data-view="collab"',
   'menuDiscover', 'data-view="guide"', 'data-view="lore"', 'data-view="reviews"',
   'id="lang-select"', 'data-view="about"'];
 let pos = -1;
@@ -43,9 +46,9 @@ for (const token of order) {
   assert.ok(next > pos, `ordre du menu : ${token} introuvable ou mal placé`);
   pos = next;
 }
-assert.strictEqual((html.match(/class="drawer-section"/g) || []).length, 3, '3 titres de section');
+assert.strictEqual((html.match(/class="drawer-section"/g) || []).length, 4, '4 titres de section');
 // Titres de page = mêmes clés que le menu (cohérence majuscules)
-for (const key of ['calculator', 'mapBestiary', 'altRecipes', 'myProgress', 'achievements', 'guide', 'lore', 'reviews', 'about']) {
+for (const key of ['calculator', 'mapBestiary', 'altRecipes', 'myProgress', 'achievements', 'collab', 'guide', 'lore', 'reviews', 'about']) {
   assert.ok(html.includes(`<h1 class="view-title" data-i18n="${key}">`), `h1 ${key}`);
 }
 // Cache-busting uniforme
@@ -54,8 +57,8 @@ assert.strictEqual(versions.size, 1, 'une seule version ?v= : ' + [...versions].
 
 // Icônes SVG dessinées : aucun émoji dans le menu, une icône par entrée
 const drawer = html.slice(html.indexOf('id="drawer"'), html.indexOf('</nav>'));
-assert.strictEqual((drawer.match(/class="drawer-ico"[^>]*><svg class="ico-svg"/g) || []).length, 9,
-  '9 icônes SVG dans les pastilles du menu');
+assert.strictEqual((drawer.match(/class="drawer-ico"[^>]*><svg class="ico-svg"/g) || []).length, 10,
+  '10 icônes SVG dans les pastilles du menu');
 for (const emoji of ['⚙', '🧪', '🗺', '📈', '🏆', '📖', '📜', '⭐', 'ℹ', '☰', '✕', '♪']) {
   assert.ok(!drawer.includes(emoji), `émoji ${emoji} encore présent dans le menu`);
 }
@@ -64,4 +67,4 @@ assert.ok(html.includes('id="btn-menu"') && /id="btn-menu"[^>]*><svg class="ico-
 const diagram = readFileSync(root + 'public/js/diagram.js', 'utf8');
 assert.ok(!diagram.includes('🖼') && !diagram.includes('🔗'), 'exporter/partager sans émoji');
 
-console.log(`i18n-menu: OK (3 sections + ${labelKeys.length} libellés × 5 langues, majuscules, ordre, icônes SVG, ?v=${[...versions][0]})`);
+console.log(`i18n-menu: OK (4 sections + ${labelKeys.length} libellés × 5 langues, majuscules, ordre, icônes SVG, ?v=${[...versions][0]})`);

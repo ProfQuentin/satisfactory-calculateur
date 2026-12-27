@@ -196,7 +196,7 @@ test('app.js prépare les sections de la fiche + i18n 5 langues + cache', () => 
       assert.notEqual(I18N.t(k), k, `${lang}.${k} traduit`);
   }
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes("var V = '20261227g'") && html.includes('css/app.css?v=20261227g') &&
+  assert.ok(html.includes("var V = '20261227h'") && html.includes('css/app.css?v=20261227h') &&
     html.includes("i18n.t('rejectsToDrain')") && html.includes("i18n.t('exportImages')"),
     'cache-busting + sentinelles');
 });

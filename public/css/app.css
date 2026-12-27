@@ -944,3 +944,48 @@ body.fs-view-open { overflow: hidden; }
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   }
 }
+
+/* ============ Espace collaboratif ============ */
+.factory-banner { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap;
+  background: linear-gradient(90deg, rgba(250,149,73,.22), rgba(250,149,73,.08));
+  border: 1px solid var(--accent-dark); border-radius: var(--radius);
+  padding: .6rem .9rem; margin: 0 0 1rem; font-weight: 600; }
+.factory-banner[hidden] { display: none; }
+.factory-banner .factory-banner-text { flex: 1; min-width: 220px; }
+.collab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .9rem; margin-bottom: 1.2rem; }
+.collab-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+.collab-card h3 { margin: 0 0 .4rem; font-size: 1.1rem; overflow-wrap: anywhere; }
+.collab-meta { color: var(--muted); font-size: .9rem; margin: .15rem 0; }
+.collab-badge { display: inline-block; background: var(--accent); color: #1a1206; font-weight: 700;
+  font-size: .72rem; border-radius: 999px; padding: .08rem .55rem; vertical-align: middle; margin-inline-start: .45rem; }
+.collab-badge-soft { background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); }
+.collab-actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .8rem; }
+.collab-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: .9rem; }
+.collab-forms .panel { margin: 0; }
+.collab-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.35rem;
+  letter-spacing: .18em; font-weight: 700; color: var(--accent); }
+.collab-code-row { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+.collab-member-row, .collab-plan-row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap;
+  padding: .55rem 0; border-bottom: 1px solid var(--border); }
+.collab-member-row:last-child, .collab-plan-row:last-child { border-bottom: 0; }
+.collab-member-name, .collab-plan-name { flex: 1; min-width: 160px; font-weight: 600; overflow-wrap: anywhere; }
+.collab-plan-sub { display: block; color: var(--muted); font-size: .85rem; font-weight: 400; }
+.collab-avatar { width: 28px; height: 28px; border-radius: 50%; }
+.collab-discussion { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: .8rem; margin: .4rem 0 .8rem; }
+.collab-messages { display: flex; flex-direction: column; gap: .55rem; max-height: 420px; overflow-y: auto; padding-inline-end: .2rem; }
+.collab-msg { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: .5rem .7rem; }
+.collab-msg.is-mine { border-color: var(--accent-dark); }
+.collab-msg-head { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; font-size: .85rem; }
+.collab-msg-author { font-weight: 700; color: var(--accent); }
+.collab-msg-date { color: var(--muted); }
+.collab-msg-body { margin: .2rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.collab-msg-del { margin-inline-start: auto; }
+.collab-write { display: flex; gap: .6rem; margin-top: .7rem; align-items: flex-end; }
+.collab-write textarea { flex: 1; min-height: 2.6rem; word-break: normal; }
+.collab-danger { border-color: var(--danger); }
+.collab-progress-line { font-weight: 600; }
+@media (max-width: 640px) {
+  .collab-write { flex-direction: column; align-items: stretch; }
+  .collab-code { font-size: 1.15rem; }
+}

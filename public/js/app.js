@@ -355,7 +355,7 @@
   function persistLocalState() {
     try {
       localStorage.setItem(STATE_KEY, JSON.stringify(
-        { v: 1, savedAt: Date.now(), state: state }));
+        { v: 1, savedAt: Date.now(), state: personalSnapshot() }));
       if (saveStatus.kind !== 'saving') saveStatus = { kind: 'saved', at: Date.now() };
     } catch (e) { /* navigateur plein ou bloqué : le compte reste le filet */ }
     renderAltSaveStatus();
@@ -386,8 +386,9 @@
     } else if (saveStatus.kind === 'error') {
       el.appendChild(h('span', null, t('altSaveError')));
     } else {
-      el.appendChild(h('span', null,
-        t(user ? 'altSavedAccount' : 'altSavedBrowser', { time: saveTimeText(saveStatus.at) })));
+      el.appendChild(h('span', null, activeFactory
+        ? t('altSavedFactory', { name: activeFactory.name, time: saveTimeText(saveStatus.at) })
+        : t(user ? 'altSavedAccount' : 'altSavedBrowser', { time: saveTimeText(saveStatus.at) })));
     }
     if (!user) {
       el.appendChild(h('span', null, t('altLoginToSync')));
@@ -401,12 +402,13 @@
   function stateChanged() {
     updateExportCode();
     persistLocalState(); /* immédiat, invité comme connecté */
+    scheduleFactoryProgressSync(); /* progression partagée si contexte usine */
     if (!user) return;
     saveStatus = { kind: 'saving', at: saveStatus.at };
     renderAltSaveStatus();
     clearTimeout(syncTimer);
     syncTimer = setTimeout(function () {
-      api('/api/state', { method: 'PUT', body: state }).then(function () {
+      api('/api/state', { method: 'PUT', body: personalSnapshot() }).then(function () {
         saveStatus = { kind: 'saved', at: Date.now() };
         renderAltSaveStatus();
       }).catch(function () {
@@ -433,6 +435,7 @@
           var err = new Error((data && data.error) || ('HTTP_' + res.status));
           err.code = (data && data.error) || 'HTTP_' + res.status;
           err.status = res.status;
+          err.data = data;
           throw err;
         }
         return data;
@@ -441,6 +444,12 @@
   }
   function errorText(err) {
     var code = String((err && err.code) || '').toUpperCase();
+    if (code === 'INVALID_CODE') return t('errInvalidCode');
+    if (code === 'FACTORY_FULL') return t('errFactoryFull');
+    if (code === 'FACTORY_LIMIT') return t('errFactoryLimit');
+    if (code === 'INVALID_FACTORY_NAME') return t('errInvalidFactoryName');
+    if (code === 'COLLAB_NOT_READY') return t('collabNotReady');
+    if (code === 'MESSAGE_TOO_LONG') return t('errMessageTooLong');
     if (code === 'REVIEW_LINK') return t('errReviewLink');
     if (code === 'REVIEW_SPAM') return t('errReviewSpam');
     if (code === 'REVIEW_TOO_LONG') return t('errReviewTooLong');
@@ -1956,7 +1965,7 @@
   }
   function exportCode() {
     try {
-      return btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, state: state }))));
+      return btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, state: personalSnapshot() }))));
     } catch (e) { return ''; }
   }
   function updateExportCode() {
@@ -2182,6 +2191,161 @@
   /* ================= Partage de plan par lien =================
      Tout le plan tient dans le fragment #plan=... (share.js) :
      rien n'est envoyé au serveur, le lien marche pour les invités. */
+  /* Applique les données d'un plan sauvegardé (compte ou usine)
+     au calculateur. Retourne true si le plan était lisible. */
+  function applyPlanData(data) {
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } }
+    if (!data || !Array.isArray(data.plans) || !data.plans.length) return false;
+    plans = data.plans.slice(0, MAX_PLANS).map(function (p) {
+      return { itemId: p.itemId || p.item || null, rate: parseFloat(p.rate) || 0 };
+    });
+    if (data.options) {
+      options.minerMk = data.options.minerMk || options.minerMk;
+      options.purity = data.options.purity || options.purity;
+      options.beltMk = data.options.beltMk || options.beltMk;
+      options.pipeMk = data.options.pipeMk || options.pipeMk;
+      options.recipeChoices = data.options.recipeChoices || {};
+      options.overclockExtractors = clampClock(data.options.overclockExtractors);
+      options.overclockMachines = clampClock(data.options.overclockMachines);
+      syncOptionInputs();
+    }
+    diagramPositions = {};
+    if (data.diagramPositions && typeof data.diagramPositions === 'object') {
+      Object.keys(data.diagramPositions).forEach(function (k) {
+        var v = data.diagramPositions[k];
+        if (v && isFinite(v.x) && isFinite(v.y)) diagramPositions[k] = { x: +v.x, y: +v.y };
+      });
+    }
+    var clean = window.SAT_SHARE ? window.SAT_SHARE.sanitizeSharedPlan(data) : null;
+    nodeClocks = clean ? Object.assign({}, clean.nodeClocks) : {};
+    calcMode = clean && clean.calcMode === 'inverse' ? 'inverse' : 'normal';
+    deposits = clean ? Object.assign({}, clean.deposits) : {};
+    drivenTarget = clean ? (clean.drivenTarget || null) : null;
+    depositsSignature = '';
+    closeNodeBoost();
+    syncCalcModeUI();
+    renderPlans(); recalc();
+    return true;
+  }
+  /* Fenêtre de sauvegarde : nom + destination (Mon compte ou une
+     usine). Résout {name, destination} ou null si annulé.
+     destination : {kind:'account'} |
+       {kind:'factory-new', factoryId, factoryName} |
+       {kind:'factory-update', factoryId, factoryName, planId, planName, revision} */
+  function askSavePlan(initial) {
+    return loadCollabFactories(false).then(function (factories) {
+      return new Promise(function (resolve) {
+        var modal = $('#plan-name-modal'), body = $('#plan-name-body');
+        $('#plan-name-title').textContent = t('saveThisPlan');
+        body.innerHTML = '';
+        var input = document.createElement('input');
+        input.type = 'text'; input.maxLength = 80; input.value = initial || '';
+        input.className = 'plan-name-input'; input.autocomplete = 'off';
+        input.setAttribute('aria-label', t('planName'));
+        body.appendChild(field(t('planName'), input));
+        body.appendChild(h('p', 'hint', t('emptyAutoName')));
+        var destinations = [{ kind: 'account' }];
+        var select = document.createElement('select');
+        select.className = 'plan-name-input';
+        select.setAttribute('aria-label', t('saveDestination'));
+        function addOption(label, dest) {
+          var opt = document.createElement('option');
+          opt.value = String(destinations.length - 1);
+          opt.textContent = label;
+          select.appendChild(opt);
+          return opt;
+        }
+        var accountOpt = document.createElement('option');
+        accountOpt.value = '0'; accountOpt.textContent = t('destMyAccount');
+        select.appendChild(accountOpt);
+        var defaultIndex = 0;
+        if (currentCollabPlan) {
+          destinations.push({
+            kind: 'factory-update', factoryId: currentCollabPlan.factoryId,
+            factoryName: currentCollabPlan.factoryName, planId: currentCollabPlan.planId,
+            planName: currentCollabPlan.planName, revision: currentCollabPlan.revision
+          });
+          addOption(t('destUpdatePlan', { name: currentCollabPlan.planName, factory: currentCollabPlan.factoryName }),
+            destinations[destinations.length - 1]);
+          defaultIndex = destinations.length - 1;
+        }
+        (factories || []).forEach(function (f) {
+          destinations.push({ kind: 'factory-new', factoryId: f.id, factoryName: f.name });
+          addOption(t('destNewPlanInFactory', { name: f.name }), destinations[destinations.length - 1]);
+          if (!currentCollabPlan && activeFactory && activeFactory.id === f.id) {
+            defaultIndex = destinations.length - 1;
+          }
+        });
+        select.value = String(defaultIndex);
+        if (destinations.length > 1) body.appendChild(field(t('saveDestination'), select));
+        var row = h('div', 'btn-row plan-name-actions');
+        var okBtn = h('button', 'btn', t('save'));
+        var cancelBtn = h('button', 'btn btn-ghost', t('cancel'));
+        row.appendChild(okBtn); row.appendChild(cancelBtn);
+        body.appendChild(row);
+        modal.hidden = false;
+        function done(value) {
+          modal.hidden = true;
+          modal.removeEventListener('click', onBackdrop);
+          document.removeEventListener('keydown', onKey, true);
+          resolve(value);
+        }
+        function onBackdrop(ev) { if (ev.target === modal) done(null); }
+        function onKey(ev) {
+          if (ev.key === 'Escape') { ev.stopPropagation(); done(null); }
+          else if (ev.key === 'Enter' && document.activeElement === input) {
+            done({ name: input.value, destination: destinations[parseInt(select.value, 10)] || destinations[0] });
+          }
+        }
+        okBtn.addEventListener('click', function () {
+          done({ name: input.value, destination: destinations[parseInt(select.value, 10)] || destinations[0] });
+        });
+        cancelBtn.addEventListener('click', function () { done(null); });
+        modal.addEventListener('click', onBackdrop);
+        document.addEventListener('keydown', onKey, true);
+        setTimeout(function () { input.focus(); input.select(); }, 30);
+      });
+    });
+  }
+  /* Conflit : un pote a modifié le plan entre-temps. On propose de
+     voir sa version d'abord ou d'écraser quand même, jamais en silence. */
+  function askPlanConflict(conflictPlan, chosenName, destination, btn, onDone) {
+    var modal = $('#plan-name-modal'), body = $('#plan-name-body');
+    $('#plan-name-title').textContent = t('conflictTitle');
+    body.innerHTML = '';
+    body.appendChild(h('p', 'hint', t('conflictText', {
+      name: (conflictPlan && conflictPlan.updatedByName) || '—',
+      date: collabDate(conflictPlan && conflictPlan.updatedAt)
+    })));
+    var row = h('div', 'btn-row plan-name-actions');
+    var viewBtn = h('button', 'btn', t('viewTheirVersion'));
+    var overwriteBtn = h('button', 'btn btn-ghost', t('overwriteAnyway'));
+    var cancelBtn = h('button', 'btn btn-ghost', t('cancel'));
+    row.appendChild(viewBtn); row.appendChild(overwriteBtn); row.appendChild(cancelBtn);
+    body.appendChild(row);
+    modal.hidden = false;
+    function close() { modal.hidden = true; }
+    cancelBtn.addEventListener('click', close);
+    viewBtn.addEventListener('click', function () {
+      close();
+      api('/api/collab/factories/' + encodeURIComponent(destination.factoryId) +
+          '/plans/' + encodeURIComponent(destination.planId))
+        .then(function (data) {
+          if (data.plan && data.plan.data) applyPlanData(data.plan.data);
+          currentCollabPlan = {
+            factoryId: destination.factoryId, factoryName: destination.factoryName,
+            planId: destination.planId, planName: data.plan.name, revision: data.plan.revision
+          };
+          switchView('calc');
+          toast(t('planLoaded'));
+        }).catch(function (err) { toast(errorText(err)); });
+    });
+    overwriteBtn.addEventListener('click', function () {
+      close();
+      var retry = Object.assign({}, destination, { revision: conflictPlan.revision });
+      doSavePlan(chosenName, btn, onDone, retry);
+    });
+  }
   function currentPlanData() {
     return { plans: plans, options: options, diagramPositions: diagramPositions,
              nodeClocks: nodeClocks, calcMode: calcMode, deposits: deposits,
@@ -2296,22 +2460,57 @@
       setTimeout(function () { input.focus(); input.select(); }, 30);
     });
   }
-  function doSavePlan(name, btn, onDone) {
+  function doSavePlan(name, btn, onDone, destination) {
     if (btn) btn.disabled = true;
-    api('/api/plans', { method: 'POST', body: { name: cleanPlanName(name, defaultPlanName()), data: currentPlanData() } })
-      .then(function () { toast(t('planSaved')); if (onDone) onDone(); })
+    var chosen = cleanPlanName(name, defaultPlanName());
+    var dest = destination || { kind: 'account' };
+    var request;
+    if (dest.kind === 'factory-new') {
+      request = api('/api/collab/factories/' + encodeURIComponent(dest.factoryId) + '/plans', {
+        method: 'POST', body: { name: chosen, data: currentPlanData() }
+      }).then(function (data) {
+        currentCollabPlan = {
+          factoryId: dest.factoryId, factoryName: dest.factoryName,
+          planId: data.plan.id, planName: data.plan.name, revision: data.plan.revision
+        };
+        collabFactories = null;
+        toast(t('planSavedInFactory'));
+      });
+    } else if (dest.kind === 'factory-update') {
+      request = api('/api/collab/factories/' + encodeURIComponent(dest.factoryId) +
+          '/plans/' + encodeURIComponent(dest.planId), {
+        method: 'PUT',
+        body: { name: chosen, data: currentPlanData(), baseRevision: dest.revision }
+      }).then(function (data) {
+        currentCollabPlan = {
+          factoryId: dest.factoryId, factoryName: dest.factoryName,
+          planId: dest.planId, planName: data.plan.name, revision: data.plan.revision
+        };
+        toast(t('planSavedInFactory'));
+      }).catch(function (err) {
+        if (err && err.code === 'PLAN_CONFLICT' && err.data && err.data.plan) {
+          askPlanConflict(err.data.plan, chosen, dest, btn, onDone);
+          return;
+        }
+        throw err;
+      });
+    } else {
+      request = api('/api/plans', { method: 'POST', body: { name: chosen, data: currentPlanData() } })
+        .then(function () { toast(t('planSaved')); });
+    }
+    request.then(function () { if (onDone) onDone(); })
       .catch(function (err) { toast(errorText(err)); })
       .then(function () { if (btn) btn.disabled = false; });
   }
   function savePlanFromDiagram(btn) {
     var first = plans.filter(function (pl) { return pl.itemId && pl.rate > 0; })[0];
     if (!first) { toast(t('pickItemHint')); return; }
-    /* On demande le nom d'abord, même en invité : il survit à la
-       connexion, retour Discord compris. */
-    askPlanName(defaultPlanName(), 'saveThisPlan', 'emptyAutoName').then(function (name) {
-      if (name === null) return; /* annulé : rien n'est sauvegardé */
-      var chosen = cleanPlanName(name, defaultPlanName());
-      if (!user) {
+    if (!user) {
+      /* On demande le nom d'abord, même en invité : il survit à la
+         connexion, retour Discord compris. */
+      askPlanName(defaultPlanName(), 'saveThisPlan', 'emptyAutoName').then(function (name) {
+        if (name === null) return;
+        var chosen = cleanPlanName(name, defaultPlanName());
         pendingPlanSave = true;
         pendingPlanName = chosen;
         try {
@@ -2319,10 +2518,14 @@
           sessionStorage.setItem('sat-pending-plan-name', chosen);
         } catch (e) { /* ignore */ }
         openAccount();
-        return;
-      }
-      doSavePlan(chosen, btn);
-    });
+      });
+      return;
+    }
+    askSavePlan(currentCollabPlan ? currentCollabPlan.planName : defaultPlanName())
+      .then(function (choice) {
+        if (!choice) return; /* annulé : rien n'est sauvegardé */
+        doSavePlan(choice.name, btn, null, choice.destination);
+      });
   }
   function maybeSavePendingPlan() {
     var pending = pendingPlanSave;
@@ -2344,13 +2547,675 @@
   function saveSharedPlan() {
     if (!user) return;
     var btn = $('#btn-save-shared');
-    askPlanName(defaultPlanName(), 'saveThisPlan', 'emptyAutoName').then(function (name) {
-      if (name === null) return;
-      doSavePlan(name, btn, function () {
+    askSavePlan(defaultPlanName()).then(function (choice) {
+      if (!choice) return;
+      doSavePlan(choice.name, btn, function () {
         sharedPlanActive = false;
         renderSharedBanner();
+      }, choice.destination);
+    });
+  }
+
+  /* ================= Espace collaboratif =================
+     Usines partagées entre amis : plans communs modifiables par tous
+     les membres, discussion sous chaque plan, progression partagée
+     (palier + recettes débloquées).
+     Contexte d'usine : quand on « travaille dans » une usine,
+     state.tier / state.altUnlocked portent la progression DE
+     L'USINE (le calculateur, les recettes et le palier l'utilisent
+     donc tels quels, bannière à l'écran), tandis que la progression
+     personnelle est mise de côté (personalProgress) et continue
+     d'être sauvegardée telle quelle, jamais écrasée par l'usine.
+     Succès, collectibles et réglages restent toujours personnels. */
+  var collabFactories = null;      /* cache liste (null = pas chargé) */
+  var collabAvailable = true;
+  var collabDetail = null;         /* {factory, members, plans} ouvert */
+  var collabDiscussions = {};      /* planId -> {open, messages, hasMore, loading} */
+  var collabPollTimer = null;
+  var activeFactory = null;        /* {id,name,platform,role,progressRevision} */
+  var personalProgress = null;     /* {tier, altUnlocked} mis de côté */
+  var currentCollabPlan = null;    /* {factoryId, factoryName, planId, planName, revision} */
+  var collabProgressTimer = null;
+  var collabProgressDirty = false;
+  var ACTIVE_FACTORY_KEY = 'sat-active-factory';
+
+  function personalSnapshot() {
+    var snap = JSON.parse(JSON.stringify(state));
+    if (activeFactory && personalProgress) {
+      snap.tier = personalProgress.tier;
+      snap.altUnlocked = personalProgress.altUnlocked.slice();
+    }
+    return snap;
+  }
+  function collabDate(ts) {
+    if (!ts) return '';
+    var locales = { fr: 'fr-FR', en: 'en-GB', es: 'es-ES', ar: 'ar', sq: 'sq' };
+    try {
+      return new Intl.DateTimeFormat(locales[window.I18N.lang] || 'fr-FR',
+        { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ts));
+    } catch (e) { return ''; }
+  }
+  function renderFactoryBanner() {
+    var el = $('#factory-banner');
+    if (!el) return;
+    el.innerHTML = '';
+    el.hidden = !activeFactory;
+    if (!activeFactory) return;
+    el.appendChild(h('span', 'factory-banner-text',
+      t('workingInFactory', { name: activeFactory.name })));
+    var openBtn = h('button', 'btn btn-small btn-ghost', t('openFactory'));
+    openBtn.type = 'button';
+    openBtn.addEventListener('click', function () {
+      collabDetail = null;
+      switchView('collab');
+      openCollabFactory(activeFactory.id);
+    });
+    var exitBtn = h('button', 'btn btn-small', t('exitFactoryContext'));
+    exitBtn.type = 'button';
+    exitBtn.addEventListener('click', function () { exitFactoryContext(); });
+    el.appendChild(openBtn);
+    el.appendChild(exitBtn);
+  }
+  function applyFactoryProgress(progress) {
+    if (!progress) return;
+    state.tier = (progress.tier === null || progress.tier === undefined) ? null : progress.tier;
+    state.altUnlocked = Array.isArray(progress.altUnlocked) ? progress.altUnlocked.map(String) : [];
+    applyAutoTier();
+    syncOptionInputs();
+  }
+  function activateFactory(factory) {
+    if (!factory) return;
+    if (!activeFactory) {
+      personalProgress = { tier: state.tier, altUnlocked: state.altUnlocked.slice() };
+    }
+    activeFactory = {
+      id: factory.id, name: factory.name, platform: factory.platform,
+      role: factory.role, progressRevision: factory.progressRevision
+    };
+    collabProgressDirty = false;
+    applyFactoryProgress(factory.progress);
+    try { localStorage.setItem(ACTIVE_FACTORY_KEY, factory.id); } catch (e) { /* ignore */ }
+    renderFactoryBanner();
+    renderPlans(); recalc(); renderAlt(); renderProgress();
+  }
+  function exitFactoryContext() {
+    if (!activeFactory) return;
+    activeFactory = null;
+    currentCollabPlan = null;
+    collabProgressDirty = false;
+    clearTimeout(collabProgressTimer);
+    if (personalProgress) {
+      state.tier = personalProgress.tier;
+      state.altUnlocked = personalProgress.altUnlocked.slice();
+      personalProgress = null;
+    }
+    try { localStorage.removeItem(ACTIVE_FACTORY_KEY); } catch (e) { /* ignore */ }
+    applyAutoTier();
+    syncOptionInputs();
+    renderFactoryBanner();
+    renderPlans(); recalc(); renderAlt(); renderProgress();
+    if (currentView === 'collab') renderCollab();
+  }
+  /* Envoi débouncé de la progression partagée (appelé par stateChanged). */
+  function scheduleFactoryProgressSync() {
+    if (!activeFactory || !user) return;
+    collabProgressDirty = true;
+    clearTimeout(collabProgressTimer);
+    collabProgressTimer = setTimeout(function () {
+      if (!activeFactory) return;
+      var factoryId = activeFactory.id;
+      api('/api/collab/factories/' + encodeURIComponent(factoryId) + '/progress', {
+        method: 'PUT',
+        body: {
+          progress: { tier: state.tier, altUnlocked: state.altUnlocked.slice() },
+          baseRevision: activeFactory.progressRevision
+        }
+      }).then(function (data) {
+        if (!activeFactory || activeFactory.id !== factoryId) return;
+        activeFactory.progressRevision = data.progressRevision;
+        collabProgressDirty = false;
+        saveStatus = { kind: 'saved', at: Date.now() };
+        /* Fusion concurrente : le serveur a pu ajouter des coches
+           d'un pote, on les prend sans rien perdre. */
+        if (data.merged && data.progress &&
+            JSON.stringify(data.progress.altUnlocked.slice().sort()) !==
+            JSON.stringify(state.altUnlocked.slice().sort())) {
+          applyFactoryProgress(data.progress);
+          renderPlans(); recalc(); renderAlt(); renderProgress();
+        }
+        renderAltSaveStatus();
+      }).catch(function () {
+        saveStatus = { kind: 'error', at: saveStatus.at };
+        renderAltSaveStatus();
+      });
+    }, 800);
+  }
+  function loadCollabFactories(force) {
+    if (!user) { collabFactories = null; return Promise.resolve([]); }
+    if (collabFactories && !force) return Promise.resolve(collabFactories);
+    return api('/api/collab/factories').then(function (data) {
+      collabAvailable = !data || data.available !== false;
+      collabFactories = (data && data.factories) || [];
+      return collabFactories;
+    }).catch(function () {
+      collabFactories = collabFactories || [];
+      return collabFactories;
+    });
+  }
+  function restoreActiveFactory() {
+    if (!user || activeFactory) return Promise.resolve();
+    var id = null;
+    try { id = localStorage.getItem(ACTIVE_FACTORY_KEY); } catch (e) { /* ignore */ }
+    if (!id) return Promise.resolve();
+    return api('/api/collab/factories/' + encodeURIComponent(id)).then(function (detail) {
+      if (detail && detail.factory) activateFactory(detail.factory);
+    }).catch(function () {
+      try { localStorage.removeItem(ACTIVE_FACTORY_KEY); } catch (e) { /* ignore */ }
+    });
+  }
+  function stopCollabPolling() {
+    if (collabPollTimer) { clearInterval(collabPollTimer); collabPollTimer = null; }
+  }
+  function startCollabPolling(factoryId, planId) {
+    stopCollabPolling();
+    collabPollTimer = setInterval(function () {
+      if (currentView !== 'collab') { stopCollabPolling(); return; }
+      var disc = collabDiscussions[planId];
+      if (!disc || !disc.open || !disc.messages.length) return;
+      var last = disc.messages[disc.messages.length - 1];
+      api('/api/collab/factories/' + encodeURIComponent(factoryId) +
+          '/plans/' + encodeURIComponent(planId) + '/messages?after=' + last.createdAt)
+        .then(function (data) {
+          var fresh = ((data && data.messages) || []).filter(function (m) {
+            return !disc.messages.some(function (x) { return x.id === m.id; });
+          });
+          if (fresh.length) {
+            disc.messages = disc.messages.concat(fresh);
+            paintDiscussion(factoryId, planId);
+          }
+        }).catch(function () { /* on réessaiera au prochain tour */ });
+    }, 15000);
+  }
+
+  function renderCollab() {
+    var box = $('#collab-content');
+    if (!box) return;
+    stopCollabPolling();
+    box.innerHTML = '';
+    if (!user) {
+      var panel = h('div', 'panel');
+      panel.appendChild(h('p', 'hint', t('collabLoginNeeded')));
+      var loginBtn = h('button', 'btn', t('login'));
+      loginBtn.type = 'button';
+      loginBtn.addEventListener('click', openAccount);
+      panel.appendChild(loginBtn);
+      box.appendChild(panel);
+      return;
+    }
+    if (collabDetail) { paintCollabDetail(box); return; }
+    box.appendChild(h('p', 'empty-state', '…'));
+    loadCollabFactories(true).then(function () {
+      if (currentView !== 'collab' || collabDetail) return;
+      box.innerHTML = '';
+      if (!collabAvailable) {
+        var panel = h('div', 'panel');
+        panel.appendChild(h('p', 'hint', t('collabNotReady')));
+        box.appendChild(panel);
+        return;
+      }
+      paintCollabHome(box);
+    });
+  }
+
+  function factoryCard(factory) {
+    var card = h('article', 'collab-card');
+    var title = h('h3', null, factory.name);
+    if (factory.isAdmin) title.appendChild(h('span', 'collab-badge', t('adminBadge')));
+    if (activeFactory && activeFactory.id === factory.id) {
+      title.appendChild(h('span', 'collab-badge collab-badge-soft', t('workInFactory')));
+    }
+    card.appendChild(title);
+    card.appendChild(h('p', 'collab-meta',
+      (factory.platform === 'pc' ? 'PC' : 'PS5') + ' · ' +
+      t('membersCount', { a: factory.memberCount, b: factory.maxMembers }) + ' · ' +
+      t('plansCount', { n: factory.planCount })));
+    card.appendChild(h('p', 'collab-meta collab-progress-line',
+      (factory.progress && factory.progress.tier != null
+        ? t('factoryTier', { n: factory.progress.tier }) : t('factoryTierAll')) + ' · ' +
+      t('unlockedRecipesCount', { n: factory.progress ? factory.progress.altUnlocked.length : 0 })));
+    var actions = h('div', 'collab-actions');
+    var openBtn = h('button', 'btn btn-small', t('openFactory'));
+    openBtn.type = 'button';
+    openBtn.addEventListener('click', function () { openCollabFactory(factory.id); });
+    actions.appendChild(openBtn);
+    card.appendChild(actions);
+    return card;
+  }
+
+  function paintCollabHome(box) {
+    box.appendChild(h('h2', 'sub-title', t('myFactories')));
+    if (!collabFactories || !collabFactories.length) {
+      box.appendChild(h('p', 'empty-state', t('noFactories')));
+    } else {
+      var grid = h('div', 'collab-grid');
+      collabFactories.forEach(function (f) { grid.appendChild(factoryCard(f)); });
+      box.appendChild(grid);
+    }
+    var forms = h('div', 'collab-forms');
+    /* Créer une usine */
+    var createPanel = h('div', 'panel');
+    createPanel.appendChild(h('h3', 'sub-title', t('createFactory')));
+    var nameInput = textInput('text');
+    nameInput.maxLength = 40; nameInput.placeholder = t('factoryNamePh');
+    createPanel.appendChild(field(t('factoryName'), nameInput));
+    var platformSel = document.createElement('select');
+    [['ps5', t('platformPs5')], ['pc', t('platformPc')]].forEach(function (o) {
+      var opt = document.createElement('option');
+      opt.value = o[0]; opt.textContent = o[1];
+      platformSel.appendChild(opt);
+    });
+    createPanel.appendChild(field(t('platform'), platformSel));
+    var createBtn = h('button', 'btn', t('createFactory'));
+    createBtn.type = 'button';
+    createBtn.addEventListener('click', function () {
+      var snap = personalSnapshot();
+      createBtn.disabled = true;
+      api('/api/collab/factories', {
+        method: 'POST',
+        body: {
+          name: nameInput.value, platform: platformSel.value,
+          progress: { tier: snap.tier, altUnlocked: snap.altUnlocked }
+        }
+      }).then(function (detail) {
+        collabFactories = null;
+        toast(t('factoryCreated'));
+        collabDetail = detail;
+        renderCollab();
+      }).catch(function (err) { toast(errorText(err)); })
+        .then(function () { createBtn.disabled = false; });
+    });
+    createPanel.appendChild(createBtn);
+    forms.appendChild(createPanel);
+    /* Rejoindre avec un code */
+    var joinPanel = h('div', 'panel');
+    joinPanel.appendChild(h('h3', 'sub-title', t('joinFactory')));
+    var codeInput = textInput('text');
+    codeInput.maxLength = 12; codeInput.placeholder = t('joinCodePh');
+    codeInput.autocomplete = 'off';
+    joinPanel.appendChild(field(t('inviteCode'), codeInput));
+    var joinBtn = h('button', 'btn', t('join'));
+    joinBtn.type = 'button';
+    joinBtn.addEventListener('click', function () {
+      var snap = personalSnapshot();
+      joinBtn.disabled = true;
+      api('/api/collab/join', {
+        method: 'POST',
+        body: { code: codeInput.value, progress: { tier: snap.tier, altUnlocked: snap.altUnlocked } }
+      }).then(function (detail) {
+        collabFactories = null;
+        toast(detail.alreadyMember ? t('alreadyMember')
+          : t('factoryJoined', { name: detail.factory.name }));
+        collabDetail = detail;
+        renderCollab();
+      }).catch(function (err) { toast(errorText(err)); })
+        .then(function () { joinBtn.disabled = false; });
+    });
+    joinPanel.appendChild(joinBtn);
+    forms.appendChild(joinPanel);
+    box.appendChild(forms);
+  }
+
+  function openCollabFactory(factoryId) {
+    return api('/api/collab/factories/' + encodeURIComponent(factoryId)).then(function (detail) {
+      collabDetail = detail;
+      /* Si on travaille déjà dans cette usine et qu'un pote a coché
+         des recettes entre-temps, on récupère la progression fraîche
+         (sauf modifications locales pas encore envoyées). */
+      if (activeFactory && activeFactory.id === factoryId && !collabProgressDirty &&
+          detail.factory.progressRevision !== activeFactory.progressRevision) {
+        activeFactory.progressRevision = detail.factory.progressRevision;
+        applyFactoryProgress(detail.factory.progress);
+        renderPlans(); recalc(); renderAlt(); renderProgress();
+      }
+      if (currentView === 'collab') renderCollab();
+      return detail;
+    }).catch(function (err) { toast(errorText(err)); });
+  }
+
+  function paintCollabDetail(box) {
+    var detail = collabDetail, factory = detail.factory;
+    var backBtn = h('button', 'btn btn-small btn-ghost', t('backToFactories'));
+    backBtn.type = 'button';
+    backBtn.addEventListener('click', function () {
+      collabDetail = null; collabFactories = null; renderCollab();
+    });
+    box.appendChild(backBtn);
+    var title = h('h2', 'sub-title', factory.name + ' · ' + (factory.platform === 'pc' ? 'PC' : 'PS5'));
+    if (factory.isAdmin) title.appendChild(h('span', 'collab-badge', t('adminBadge')));
+    box.appendChild(title);
+
+    var head = h('div', 'panel');
+    head.appendChild(h('p', 'collab-progress-line',
+      t('sharedProgress') + ' : ' +
+      (factory.progress.tier != null ? t('factoryTier', { n: factory.progress.tier }) : t('factoryTierAll')) +
+      ' · ' + t('unlockedRecipesCount', { n: factory.progress.altUnlocked.length })));
+    var codeRow = h('div', 'collab-code-row');
+    codeRow.appendChild(h('span', null, t('inviteCode') + ' :'));
+    codeRow.appendChild(h('span', 'collab-code', factory.inviteCode));
+    var copyBtn = h('button', 'btn btn-small btn-ghost', t('copy'));
+    copyBtn.type = 'button';
+    copyBtn.addEventListener('click', function () {
+      copyText(factory.inviteCode, function () { toast(t('copied')); });
+    });
+    codeRow.appendChild(copyBtn);
+    head.appendChild(codeRow);
+    head.appendChild(h('p', 'hint', t('shareInviteHint')));
+    var headActions = h('div', 'collab-actions');
+    if (activeFactory && activeFactory.id === factory.id) {
+      var exitBtn = h('button', 'btn btn-small btn-ghost', t('exitFactoryContext'));
+      exitBtn.type = 'button';
+      exitBtn.addEventListener('click', function () { exitFactoryContext(); });
+      headActions.appendChild(exitBtn);
+    } else {
+      var workBtn = h('button', 'btn btn-small', t('workInFactory'));
+      workBtn.type = 'button';
+      workBtn.addEventListener('click', function () {
+        activateFactory(factory);
+        switchView('calc');
+      });
+      headActions.appendChild(workBtn);
+    }
+    if (!factory.isAdmin) {
+      var leaveBtn = h('button', 'btn btn-small btn-danger', t('leaveFactory'));
+      leaveBtn.type = 'button';
+      leaveBtn.addEventListener('click', function () {
+        if (!window.confirm(t('confirmLeave', { name: factory.name }))) return;
+        api('/api/collab/factories/' + encodeURIComponent(factory.id) + '/leave', { method: 'POST', body: {} })
+          .then(function () {
+            if (activeFactory && activeFactory.id === factory.id) exitFactoryContext();
+            collabDetail = null; collabFactories = null; renderCollab();
+          }).catch(function (err) { toast(errorText(err)); });
+      });
+      headActions.appendChild(leaveBtn);
+    }
+    head.appendChild(headActions);
+    box.appendChild(head);
+
+    /* Membres */
+    var membersPanel = h('div', 'panel');
+    membersPanel.appendChild(h('h3', 'sub-title',
+      t('members') + ' · ' + t('membersCount', { a: detail.members.length, b: factory.maxMembers })));
+    detail.members.forEach(function (m) {
+      var row = h('div', 'collab-member-row');
+      if (m.avatarUrl) {
+        var img = document.createElement('img');
+        img.src = m.avatarUrl; img.alt = ''; img.className = 'collab-avatar';
+        img.width = 28; img.height = 28;
+        row.appendChild(img);
+      }
+      var label = h('span', 'collab-member-name', m.username +
+        (user && m.userId === user.id ? ' (' + t('youBadge') + ')' : ''));
+      if (m.role === 'admin') label.appendChild(h('span', 'collab-badge', t('adminBadge')));
+      row.appendChild(label);
+      row.appendChild(h('span', 'collab-meta', t('joinedOn', { date: collabDate(m.joinedAt) })));
+      if (factory.isAdmin && m.role !== 'admin') {
+        var kickBtn = h('button', 'btn btn-small btn-danger', t('kickMember'));
+        kickBtn.type = 'button';
+        kickBtn.addEventListener('click', function () {
+          if (!window.confirm(t('confirmKick', { name: m.username }))) return;
+          api('/api/collab/factories/' + encodeURIComponent(factory.id) +
+              '/members/' + encodeURIComponent(m.userId), { method: 'DELETE' })
+            .then(function () { openCollabFactory(factory.id); })
+            .catch(function (err) { toast(errorText(err)); });
+        });
+        row.appendChild(kickBtn);
+      }
+      membersPanel.appendChild(row);
+    });
+    box.appendChild(membersPanel);
+
+    /* Plans */
+    var plansPanel = h('div', 'panel');
+    plansPanel.appendChild(h('h3', 'sub-title', t('factoryPlans')));
+    plansPanel.appendChild(h('p', 'hint', t('factoryPlansHint')));
+    if (!detail.plans.length) {
+      plansPanel.appendChild(h('p', 'empty-state', t('noFactoryPlans')));
+    }
+    detail.plans.forEach(function (plan) {
+      plansPanel.appendChild(collabPlanRow(factory, plan));
+      var discBox = h('div', 'collab-discussion');
+      discBox.id = 'collab-disc-' + plan.id;
+      discBox.hidden = !(collabDiscussions[plan.id] && collabDiscussions[plan.id].open);
+      plansPanel.appendChild(discBox);
+      if (!discBox.hidden) paintDiscussion(factory.id, plan.id);
+    });
+    box.appendChild(plansPanel);
+
+    /* Administration */
+    if (factory.isAdmin) {
+      var adminPanel = h('div', 'panel collab-danger');
+      adminPanel.appendChild(h('h3', 'sub-title', t('factoryAdmin')));
+      var adminActions = h('div', 'collab-actions');
+      var regenBtn = h('button', 'btn btn-small btn-ghost', t('regenerateCode'));
+      regenBtn.type = 'button';
+      regenBtn.addEventListener('click', function () {
+        if (!window.confirm(t('confirmRegen'))) return;
+        api('/api/collab/factories/' + encodeURIComponent(factory.id) + '/regenerate-code',
+          { method: 'POST', body: {} })
+          .then(function () { openCollabFactory(factory.id); })
+          .catch(function (err) { toast(errorText(err)); });
+      });
+      var delBtn = h('button', 'btn btn-small btn-danger', t('deleteFactory'));
+      delBtn.type = 'button';
+      delBtn.addEventListener('click', function () {
+        /* Confirmation en deux temps : question, puis nom à taper. */
+        if (!window.confirm(t('confirmDeleteFactory', { name: factory.name }))) return;
+        var typed = window.prompt(t('confirmDeleteFactory2'), '');
+        if (typed === null || typed.trim() !== factory.name) return;
+        api('/api/collab/factories/' + encodeURIComponent(factory.id), { method: 'DELETE' })
+          .then(function () {
+            if (activeFactory && activeFactory.id === factory.id) exitFactoryContext();
+            collabDetail = null; collabFactories = null; renderCollab();
+          }).catch(function (err) { toast(errorText(err)); });
+      });
+      adminActions.appendChild(regenBtn);
+      adminActions.appendChild(delBtn);
+      adminPanel.appendChild(adminActions);
+      box.appendChild(adminPanel);
+    }
+  }
+
+  function collabPlanRow(factory, plan) {
+    var row = h('div', 'collab-plan-row');
+    var label = h('span', 'collab-plan-name', plan.name);
+    label.appendChild(h('span', 'collab-plan-sub',
+      t('planBy', { name: plan.authorName || '—' }) + ' · ' +
+      t('planModifiedBy', { name: plan.updatedByName || '—', date: collabDate(plan.updatedAt) })));
+    row.appendChild(label);
+    var openBtn = h('button', 'btn btn-small', t('load'));
+    openBtn.type = 'button';
+    openBtn.addEventListener('click', function () { openCollabPlan(factory, plan); });
+    row.appendChild(openBtn);
+    var renameBtn = h('button', 'btn btn-small btn-ghost', t('renamePlan'));
+    renameBtn.type = 'button';
+    renameBtn.addEventListener('click', function () {
+      askPlanName(plan.name, 'renamePlan', null).then(function (name) {
+        if (name === null) return;
+        var chosen = cleanPlanName(name, plan.name);
+        if (!chosen || chosen === plan.name) return;
+        api('/api/collab/factories/' + encodeURIComponent(factory.id) +
+            '/plans/' + encodeURIComponent(plan.id), {
+          method: 'PUT', body: { name: chosen, baseRevision: plan.revision }
+        }).then(function () {
+          toast(t('planRenamed'));
+          if (currentCollabPlan && currentCollabPlan.planId === plan.id) {
+            currentCollabPlan.planName = chosen;
+            currentCollabPlan.revision = plan.revision + 1;
+          }
+          openCollabFactory(factory.id);
+        }).catch(function (err) {
+          toast(errorText(err));
+          openCollabFactory(factory.id);
+        });
       });
     });
+    row.appendChild(renameBtn);
+    var discBtn = h('button', 'btn btn-small btn-ghost', t('discussion'));
+    discBtn.type = 'button';
+    discBtn.addEventListener('click', function () { toggleDiscussion(factory.id, plan.id); });
+    row.appendChild(discBtn);
+    if (factory.isAdmin || (user && plan.authorId === user.id)) {
+      var delBtn = h('button', 'btn btn-small btn-danger', t('delete'));
+      delBtn.type = 'button';
+      delBtn.addEventListener('click', function () {
+        if (!window.confirm(t('confirmDeleteCollabPlan', { name: plan.name }))) return;
+        api('/api/collab/factories/' + encodeURIComponent(factory.id) +
+            '/plans/' + encodeURIComponent(plan.id), { method: 'DELETE' })
+          .then(function () {
+            delete collabDiscussions[plan.id];
+            if (currentCollabPlan && currentCollabPlan.planId === plan.id) currentCollabPlan = null;
+            openCollabFactory(factory.id);
+          }).catch(function (err) { toast(errorText(err)); });
+      });
+      row.appendChild(delBtn);
+    }
+    return row;
+  }
+
+  function openCollabPlan(factory, plan) {
+    api('/api/collab/factories/' + encodeURIComponent(factory.id) +
+        '/plans/' + encodeURIComponent(plan.id))
+      .then(function (data) {
+        /* Ouvrir un plan d'usine = travailler dans cette usine :
+           sa progression partagée s'applique au calculateur. */
+        activateFactory(data.factory || factory);
+        if (data.plan && data.plan.data) applyPlanData(data.plan.data);
+        currentCollabPlan = {
+          factoryId: factory.id, factoryName: factory.name,
+          planId: plan.id, planName: data.plan.name, revision: data.plan.revision
+        };
+        switchView('calc');
+        toast(t('planLoaded'));
+      }).catch(function (err) { toast(errorText(err)); });
+  }
+
+  function toggleDiscussion(factoryId, planId) {
+    var disc = collabDiscussions[planId] ||
+      (collabDiscussions[planId] = { open: false, messages: [], hasMore: false, loading: false });
+    disc.open = !disc.open;
+    var box = document.getElementById('collab-disc-' + planId);
+    if (box) box.hidden = !disc.open;
+    if (!disc.open) { stopCollabPolling(); return; }
+    if (!disc.messages.length && !disc.loading) {
+      disc.loading = true;
+      paintDiscussion(factoryId, planId);
+      api('/api/collab/factories/' + encodeURIComponent(factoryId) +
+          '/plans/' + encodeURIComponent(planId) + '/messages?limit=50')
+        .then(function (data) {
+          disc.messages = (data && data.messages) || [];
+          disc.hasMore = !!(data && data.hasMore);
+        }).catch(function (err) { toast(errorText(err)); })
+        .then(function () {
+          disc.loading = false;
+          paintDiscussion(factoryId, planId);
+          startCollabPolling(factoryId, planId);
+        });
+    } else {
+      paintDiscussion(factoryId, planId);
+      startCollabPolling(factoryId, planId);
+    }
+  }
+
+  function paintDiscussion(factoryId, planId) {
+    var box = document.getElementById('collab-disc-' + planId);
+    var disc = collabDiscussions[planId];
+    if (!box || !disc) return;
+    var wasAtBottom = true;
+    var oldList = box.querySelector('.collab-messages');
+    if (oldList) wasAtBottom = oldList.scrollTop + oldList.clientHeight >= oldList.scrollHeight - 30;
+    box.innerHTML = '';
+    if (disc.hasMore) {
+      var moreBtn = h('button', 'btn btn-small btn-ghost', t('loadOlderMessages'));
+      moreBtn.type = 'button';
+      moreBtn.addEventListener('click', function () {
+        var first = disc.messages[0];
+        if (!first) return;
+        moreBtn.disabled = true;
+        api('/api/collab/factories/' + encodeURIComponent(factoryId) +
+            '/plans/' + encodeURIComponent(planId) + '/messages?limit=50&before=' + first.createdAt)
+          .then(function (data) {
+            var older = ((data && data.messages) || []).filter(function (m) {
+              return !disc.messages.some(function (x) { return x.id === m.id; });
+            });
+            disc.messages = older.concat(disc.messages);
+            disc.hasMore = !!(data && data.hasMore);
+            paintDiscussion(factoryId, planId);
+          }).catch(function (err) { toast(errorText(err)); moreBtn.disabled = false; });
+      });
+      box.appendChild(moreBtn);
+    }
+    var list = h('div', 'collab-messages');
+    if (disc.loading && !disc.messages.length) {
+      list.appendChild(h('p', 'empty-state', '…'));
+    } else if (!disc.messages.length) {
+      list.appendChild(h('p', 'empty-state', t('noMessages')));
+    }
+    disc.messages.forEach(function (m) {
+      var item = h('div', 'collab-msg' + (m.mine ? ' is-mine' : ''));
+      var head = h('div', 'collab-msg-head');
+      head.appendChild(h('span', 'collab-msg-author', m.authorName || '—'));
+      head.appendChild(h('span', 'collab-msg-date', collabDate(m.createdAt)));
+      var isAdmin = collabDetail && collabDetail.factory.isAdmin;
+      if (m.mine || isAdmin) {
+        var delBtn = h('button', 'btn btn-small btn-ghost collab-msg-del', t('delete'));
+        delBtn.type = 'button';
+        delBtn.setAttribute('aria-label', t('deleteMessage'));
+        delBtn.addEventListener('click', function () {
+          if (!window.confirm(t('confirmDeleteMessage'))) return;
+          api('/api/collab/factories/' + encodeURIComponent(factoryId) +
+              '/plans/' + encodeURIComponent(planId) +
+              '/messages/' + encodeURIComponent(m.id), { method: 'DELETE' })
+            .then(function () {
+              disc.messages = disc.messages.filter(function (x) { return x.id !== m.id; });
+              paintDiscussion(factoryId, planId);
+            }).catch(function (err) { toast(errorText(err)); });
+        });
+        head.appendChild(delBtn);
+      }
+      item.appendChild(head);
+      item.appendChild(h('p', 'collab-msg-body', m.body));
+      list.appendChild(item);
+    });
+    box.appendChild(list);
+    var write = h('div', 'collab-write');
+    var input = document.createElement('textarea');
+    input.rows = 2; input.maxLength = 500;
+    input.placeholder = t('writeMessagePh');
+    input.setAttribute('aria-label', t('writeMessagePh'));
+    var sendBtn = h('button', 'btn btn-small', t('sendMessage'));
+    sendBtn.type = 'button';
+    function send() {
+      var text = input.value.trim();
+      if (!text) return;
+      sendBtn.disabled = true;
+      api('/api/collab/factories/' + encodeURIComponent(factoryId) +
+          '/plans/' + encodeURIComponent(planId) + '/messages', {
+        method: 'POST', body: { body: text }
+      }).then(function (data) {
+        if (data && data.message) disc.messages.push(data.message);
+        paintDiscussion(factoryId, planId);
+        var newInput = box.querySelector('textarea');
+        if (newInput) newInput.focus();
+      }).catch(function (err) { toast(errorText(err)); sendBtn.disabled = false; });
+    }
+    sendBtn.addEventListener('click', send);
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(); }
+    });
+    write.appendChild(input);
+    write.appendChild(sendBtn);
+    box.appendChild(write);
+    if (wasAtBottom) list.scrollTop = list.scrollHeight;
   }
 
   /* ================= Actualités officielles (fil Steam) =================
@@ -2587,7 +3452,7 @@
     var logoutBtn = h('button', 'btn btn-ghost', t('logout'));
     logoutBtn.addEventListener('click', function () {
       api('/api/logout', { method: 'POST', body: {} }).catch(function () { /* session déjà fermée */ })
-        .then(function () { user = null; reviewDraftRating = 0; updateAccountBtn(); renderAccount(); renderReviewsIfActive(); renderAltSaveStatus(); });
+        .then(function () { exitFactoryContext(); user = null; collabFactories = null; collabDetail = null; reviewDraftRating = 0; updateAccountBtn(); renderAccount(); renderReviewsIfActive(); renderAltSaveStatus(); if (currentView === 'collab') renderCollab(); });
     });
     body.appendChild(logoutBtn);
     if (user.discord) {
@@ -2640,40 +3505,8 @@
           row.appendChild(label);
           var loadBtn = h('button', 'btn btn-small', t('load'));
           loadBtn.addEventListener('click', function () {
-            var data = saved.data;
-            if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } }
-            if (data && Array.isArray(data.plans) && data.plans.length) {
-              plans = data.plans.slice(0, MAX_PLANS).map(function (p) {
-                return { itemId: p.itemId || p.item || null, rate: parseFloat(p.rate) || 0 };
-              });
-              if (data.options) {
-                options.minerMk = data.options.minerMk || options.minerMk;
-                options.purity = data.options.purity || options.purity;
-                options.beltMk = data.options.beltMk || options.beltMk;
-                options.pipeMk = data.options.pipeMk || options.pipeMk;
-                options.recipeChoices = data.options.recipeChoices || {};
-                /* anciens plans sans boost : retour à 100 % */
-                options.overclockExtractors = clampClock(data.options.overclockExtractors);
-                options.overclockMachines = clampClock(data.options.overclockMachines);
-                syncOptionInputs();
-              }
-              diagramPositions = {};
-              if (data.diagramPositions && typeof data.diagramPositions === 'object') {
-                Object.keys(data.diagramPositions).forEach(function (k) {
-                  var v = data.diagramPositions[k];
-                  if (v && isFinite(v.x) && isFinite(v.y)) diagramPositions[k] = { x: +v.x, y: +v.y };
-                });
-              }
-              /* Boost par bloc, mode et gisements (anciens plans : défauts) */
-              var clean = window.SAT_SHARE ? window.SAT_SHARE.sanitizeSharedPlan(data) : null;
-              nodeClocks = clean ? Object.assign({}, clean.nodeClocks) : {};
-              calcMode = clean && clean.calcMode === 'inverse' ? 'inverse' : 'normal';
-              deposits = clean ? Object.assign({}, clean.deposits) : {};
-              drivenTarget = clean ? (clean.drivenTarget || null) : null;
-              depositsSignature = '';
-              closeNodeBoost();
-              syncCalcModeUI();
-              renderPlans(); recalc();
+            if (applyPlanData(saved.data)) {
+              currentCollabPlan = null;
               closeAccount(); switchView('calc'); toast(t('planLoaded'));
             }
           });
@@ -2744,7 +3577,9 @@
       if (!window.confirm(t('deleteAccountConfirm'))) return;
       api('/api/delete-account', { method: 'POST', body: { pin: delPin.value.trim() } })
         .then(function () {
-          user = null; updateAccountBtn(); renderAccount(); renderAltSaveStatus(); toast(t('accountDeleted'));
+          exitFactoryContext(); user = null; collabFactories = null; collabDetail = null;
+          updateAccountBtn(); renderAccount(); renderAltSaveStatus(); toast(t('accountDeleted'));
+          if (currentView === 'collab') renderCollab();
         })
         .catch(function (err) { showMsg(errorText(err), true); });
     });
@@ -2768,7 +3603,7 @@
          et un compte neuf reçoit l'état local courant. */
       saveStatus = { kind: 'saving', at: saveStatus.at };
       renderAltSaveStatus();
-      return api('/api/state', { method: 'PUT', body: state }).then(function () {
+      return api('/api/state', { method: 'PUT', body: personalSnapshot() }).then(function () {
         saveStatus = { kind: 'saved', at: Date.now() };
         persistLocalState();
       }).catch(function () {
@@ -3242,7 +4077,7 @@
   }
 
   /* ================= Navigation / i18n statique ================= */
-  var VIEWS = ['calc', 'map', 'alt', 'progress', 'achievements', 'guide', 'lore', 'reviews', 'about'];
+  var VIEWS = ['calc', 'map', 'alt', 'progress', 'achievements', 'collab', 'guide', 'lore', 'reviews', 'about'];
   function switchView(view) {
     if (VIEWS.indexOf(view) < 0) view = 'calc';
     currentView = view;
@@ -3251,7 +4086,9 @@
       b.classList.toggle('is-active', b.dataset.view === view);
     });
     if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+    if (view !== 'collab') stopCollabPolling();
     if (view === 'map') renderMap();
+    if (view === 'collab') renderCollab();
     if (view === 'reviews') renderReviews(false);
     if (view === 'calc' && currentTab === 'schema') renderDiagram();
     window.scrollTo({ top: 0 });
@@ -3278,6 +4115,8 @@
     renderAbout();
     renderDoc('guide'); renderDoc('lore');
     if (reviewsLoaded) renderReviews(false);
+    renderFactoryBanner();
+    if (currentView === 'collab') renderCollab();
     if (assistantInstance) assistantInstance.refresh();
     if (currentView === 'map') renderMap();
   }
@@ -3537,7 +4376,7 @@
     api('/api/me').then(function (data) {
       if (data && data.user && data.user.username) {
         user = data.user;
-        return afterLogin().then(function () { maybeSavePendingPlan(); });
+        return afterLogin().then(function () { maybeSavePendingPlan(); return restoreActiveFactory(); });
       }
     }).catch(function () { /* invité */ }).then(function () {
       if (!discordParam) return;
@@ -3605,6 +4444,8 @@
   window.SAT_APP_DEBUG = { loadData: loadData, loadLocalState: loadLocalState,
     persistLocalState: persistLocalState, stateChanged: stateChanged,
     getState: function () { return state; },
+    getActiveFactory: function () { return activeFactory; },
+    personalSnapshot: personalSnapshot,
     setAltFilter: function (m) { altFilter = m; },
     inverseFallback: inverseFallback,
     drivenFallback: drivenFallback, normalizeDeposits: normalizeDeposits,

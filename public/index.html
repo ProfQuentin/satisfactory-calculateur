@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link id="app-css" rel="stylesheet" href="css/app.css?v=20261227g">
+<link id="app-css" rel="stylesheet" href="css/app.css?v=20261227h">
 </head>
 <body>
 
@@ -70,6 +70,8 @@
     <p class="drawer-section" data-i18n="menuAdventure">Mon aventure</p>
     <button class="drawer-link" data-view="progress"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v15a1 1 0 0 0 1 1h15"/><path d="M7.5 15.5 11 11l3 2.5L18.5 8"/><path d="M14.8 7.8h3.9v3.9"/></svg></span><span data-i18n="myProgress">Ma progression</span></button>
     <button class="drawer-link" data-view="achievements"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 5.5H5a2.5 2.5 0 0 0 2.6 4.4M16.5 5.5H19a2.5 2.5 0 0 1-2.6 4.4"/><path d="M12 13v3.5M8.5 20.5h7M10 16.5h4l.7 4H9.3z"/></svg></span><span data-i18n="achievements">Succès &amp; trophées</span></button>
+    <p class="drawer-section" data-i18n="menuTeam">En équipe</p>
+    <button class="drawer-link" data-view="collab"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20V10l5 3V10l5 3V6h6v14z"/><path d="M8 16.5h.01M12 16.5h.01M16.5 10h.01M16.5 13.5h.01M16.5 17h.01" class="ico-dots"/></svg></span><span data-i18n="collab">Espace collaboratif</span></button>
     <p class="drawer-section" data-i18n="menuDiscover">Découvrir</p>
     <button class="drawer-link" data-view="guide"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6.2C10 4.7 7.2 4.2 4 4.2v13.6c3.2 0 6 .5 8 2 2-1.5 4.8-2 8-2V4.2c-3.2 0-6 .5-8 2z"/><path d="M12 6.2v13.6"/></svg></span><span data-i18n="guide">Guide</span></button>
     <button class="drawer-link" data-view="lore"><span class="drawer-ico" aria-hidden="true"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="5.8"/><ellipse cx="12" cy="12" rx="10" ry="3.4" transform="rotate(-18 12 12)"/><circle class="ico-fill" cx="10" cy="10" r=".9"/></svg></span><span data-i18n="lore">L’histoire du jeu</span></button>
@@ -91,6 +93,7 @@
 </nav>
 
 <main id="main">
+  <div id="factory-banner" class="factory-banner" hidden></div>
 
   <!-- ===== Calculateur ===== -->
   <section id="view-calc" class="view">
@@ -250,6 +253,13 @@
     <div id="ach-list" class="ach-list"></div>
   </section>
 
+  <!-- ===== Espace collaboratif ===== -->
+  <section id="view-collab" class="view" hidden>
+    <h1 class="view-title" data-i18n="collab">Espace collaboratif</h1>
+    <p class="hint" data-i18n="collabIntro">Créez une usine avec vos amis : plans partagés, discussion sous chaque schéma, palier et recettes débloquées communs.</p>
+    <div id="collab-content"></div>
+  </section>
+
   <!-- ===== Guide ===== -->
   <section id="view-guide" class="view" hidden>
     <h1 class="view-title" data-i18n="guide">Guide</h1>
@@ -341,7 +351,7 @@
 <script>
 (function () {
   'use strict';
-  var V = '20261227g';
+  var V = '20261227h';
   var FILES = [
     'js/data-items.js', 'js/data-recipes.js', 'js/data-alt.js',
     'js/data-world.js', 'js/data-map.js', 'js/data-guide.js',
@@ -393,6 +403,7 @@
           i18n.t('altFilterUnlocked') === 'altFilterUnlocked' ||
           i18n.t('rejectsToDrain') === 'rejectsToDrain' ||
           i18n.t('exportImages') === 'exportImages' ||
+          i18n.t('collab') === 'collab' || i18n.t('menuTeam') === 'menuTeam' ||
           typeof i18n.cleanNum !== 'function') return false;
       var eng = window.SAT_ENGINE;
       if (!eng || typeof eng.calculateInverse !== 'function' ||
