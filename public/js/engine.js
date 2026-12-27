@@ -30,6 +30,10 @@
    - Sous-produits : crédités dans un stock qui compense les demandes ultérieures
      (ordre profondeur d'abord, crédit avant expansion des intrants : la boucle
      eau alumine/scrap se compense). Le surplus non consommé est reporté (node.surplus).
+     Traçabilité pour l'affichage : chaque lot de stock garde son producteur, donc
+     node.byproducts = [{item, rate (produit), consumed (réutilisé), surplus}] et
+     les flèches kind:'byproduct' relient le producteur au consommateur réel ;
+     result.byproducts = bilan par objet {item, produced, consumed, surplus}.
    - Recyclage (plastique/caoutchouc recyclés, etc.) : expansion itérative jusqu'à
      convergence géométrique (seuil 1e-9, plafond d'itérations anti-boucle infinie).
    - Matières premières : solides minés par foreuse (Mk1 60, Mk2 120, Mk3 240 /min en
@@ -150,8 +154,11 @@
     }
 
     var nodes = {};   // itemId -> node agrégé (fusion entre plans et branches)
-    var edges = {};   // from|to -> {from,to,rate}
+    var edges = {};   // from|to -> {from,to,rate} (ingrédients)
+    var byEdges = {}; // producteur|consommateur|objet -> flèche sous-produit
     var stock = {};   // sous-produits disponibles pour compenser une demande
+    var stockLots = {}; // itemId -> [{producer, amount}] (qui a produit quoi)
+    var byStats = {};   // producteur|objet -> {producer,item,rate,consumed,surplus}
     var finalItems = {};
     plans.forEach(function (p) { finalItems[p.item] = true; });
 
@@ -169,6 +176,34 @@
       if (!edges[k]) edges[k] = { from: from, to: to, rate: 0 };
       edges[k].rate += rate;
     }
+    function byStat(producer, itemId) {
+      var k = producer + '|' + itemId;
+      if (!byStats[k]) byStats[k] = { producer: producer, item: itemId,
+        rate: 0, consumed: 0, surplus: 0 };
+      return byStats[k];
+    }
+    /* Consomme le stock en FIFO en gardant la trace producteur -> consommateur.
+       Consommation par la machine productrice elle-même (ex. cellules d'uranium
+       qui rendent de l'acide sulfurique réinjecté) : comptée dans consumed,
+       mais pas de flèche en boucle sur le schéma, le bloc l'indique. */
+    function consumeStock(itemId, amount, consumer) {
+      var lots = stockLots[itemId] || [];
+      var left = amount;
+      while (left > EPS && lots.length) {
+        var lot = lots[0];
+        var take = Math.min(lot.amount, left);
+        lot.amount -= take; left -= take;
+        byStat(lot.producer, itemId).consumed += take;
+        if (consumer && lot.producer !== consumer) {
+          var k = lot.producer + '|' + consumer + '|' + itemId;
+          if (!byEdges[k]) byEdges[k] = { from: lot.producer, to: consumer,
+            item: itemId, kind: 'byproduct', rate: 0 };
+          byEdges[k].rate += take;
+        }
+        if (lot.amount <= EPS) lots.shift();
+      }
+      stockLots[itemId] = lots;
+    }
 
     // File de demandes [itemId, rate/min, consommateur|null] — profondeur d'abord
     // via pile : on empile les intrants après avoir crédité les sous-produits.
@@ -185,7 +220,10 @@
       if (consumer) addEdge(itemId, consumer, rate);
       // compensation par les sous-produits déjà produits
       var fromStock = Math.min(stock[itemId] || 0, rate);
-      if (fromStock > 0) { stock[itemId] -= fromStock; rate -= fromStock; }
+      if (fromStock > 0) {
+        stock[itemId] -= fromStock; rate -= fromStock;
+        consumeStock(itemId, fromStock, consumer || itemId);
+      }
       if (rate <= EPS) continue;
       var node = nodeFor(itemId);
       node.rate += rate;
@@ -223,6 +261,9 @@
         if (outId === itemId) return;
         var produced = machines * factorNode * rec.outputs[outId] * 60 / rec.time;
         stock[outId] = (stock[outId] || 0) + produced;
+        (stockLots[outId] = stockLots[outId] || []).push(
+          { producer: itemId, amount: produced });
+        byStat(itemId, outId).rate += produced;
         nodeFor(outId); // le nœud existe même si tout part en surplus
       });
       var inputs = Object.keys(rec.inputs);
@@ -232,6 +273,25 @@
       }
     }
 
+    /* Surplus restant attribué à chaque producteur (lots non consommés). */
+    Object.keys(stockLots).forEach(function (outId) {
+      (stockLots[outId] || []).forEach(function (lot) {
+        if (lot.amount > EPS) byStat(lot.producer, outId).surplus += lot.amount;
+      });
+    });
+    var byproductList = Object.keys(byStats).map(function (k) { return byStats[k]; })
+      .filter(function (b) { return b.rate > EPS; });
+    byproductList.forEach(function (b) {
+      var producerNode = nodes[b.producer];
+      if (producerNode) (producerNode.byproducts = producerNode.byproducts || []).push(
+        { item: b.item, rate: b.rate, consumed: b.consumed, surplus: b.surplus });
+    });
+    var byproductBalance = {};
+    byproductList.forEach(function (b) {
+      var bal = byproductBalance[b.item] || (byproductBalance[b.item] =
+        { item: b.item, produced: 0, consumed: 0, surplus: 0 });
+      bal.produced += b.rate; bal.consumed += b.consumed; bal.surplus += b.surplus;
+    });
     var nodeList = Object.keys(nodes).map(function (id) {
       var n = nodes[id];
       n.surplus = stock[id] || 0;
@@ -250,6 +310,7 @@
       return b.rate - a.rate;
     });
     var edgeList = Object.keys(edges).map(function (k) { return edges[k]; })
+      .concat(Object.keys(byEdges).map(function (k) { return byEdges[k]; }))
       .filter(function (e) { return e.rate > EPS; });
     var rawInputs = {}, totalPowerMW = 0, totalPowerShards = 0, warnings = [];
     nodeList.forEach(function (n) {
@@ -258,7 +319,7 @@
       if (n.isRaw && n.rate > EPS) rawInputs[n.item] = n.rate;
     });
     edgeList.forEach(function (e) {
-      var fluid = items[e.from] && items[e.from].fluid;
+      var fluid = items[e.item || e.from] && items[e.item || e.from].fluid;
       var cap = fluid ? pipeCap : beltCap;
       if (cap && e.rate > cap + EPS) {
         warnings.push({ type: fluid ? 'pipe-capacity' : 'belt-capacity',
@@ -270,7 +331,10 @@
              totalPowerShards: totalPowerShards,
              overclock: { extractors: clockExtractors, machines: clockMachines,
                           nodeClocks: nodeClocks },
-             rawInputs: rawInputs, warnings: warnings };
+             rawInputs: rawInputs, warnings: warnings,
+             byproducts: Object.keys(byproductBalance).map(function (k) {
+               return byproductBalance[k];
+             }).sort(function (a, b) { return b.surplus - a.surplus; }) };
   }
 
   /* ===== Mode inversé : des gisements vers le produit fini =====

@@ -47,7 +47,7 @@
       pinWarning: '⚠ Aucun e-mail n’est demandé : si vous oubliez votre PIN, le compte est irrécupérable. Notez-le bien !',
       myPlans: 'Mes plans', saveCurrentPlan: 'Sauvegarder le plan actuel', planName: 'Nom du plan',
       load: 'Charger', delete: 'Supprimer', noSavedPlans: 'Aucun plan sauvegardé.',
-      planSaved: 'Plan sauvegardé !', planLoaded: 'Plan chargé !', planDeleted: 'Plan supprimé.',
+      planSaved: 'Plan sauvegardé !', saveThisPlan: 'Sauvegarder ce plan', savePlanLoginHint: 'Connectez-vous (pseudo + PIN ou Discord) pour sauvegarder ce plan sur votre compte et le retrouver sur tous vos appareils. Votre plan actuel sera enregistré juste après la connexion.', overwritePlan: 'Écraser', planOverwritten: 'Plan écrasé par le plan actuel !', confirmOverwritePlan: 'Écraser « {name} » avec le plan actuel ?', planLoaded: 'Plan chargé !', planDeleted: 'Plan supprimé.',
       changePin: 'Changer le PIN', currentPin: 'PIN actuel', newPin: 'Nouveau PIN',
       pinChanged: 'PIN modifié !', deleteAccount: 'Supprimer mon compte',
       deleteAccountConfirm: 'Supprimer définitivement le compte et toutes ses données ? Entrez votre PIN pour confirmer.',
@@ -72,7 +72,7 @@
       altitude: 'altitude', unlockFree: 'Ouverture : libre', unlockPower: 'Ouverture : énergie requise',
       unlockItems: 'Ouverture : pièces requises', guards: 'Gardé par',
       slugBlue: 'Limaces bleues', slugYellow: 'Limaces jaunes', slugPurple: 'Limaces violettes',
-      diagramHint: 'Cliquez un bloc pour régler son boost, attrapez-le pour le déplacer, glissez le fond pour naviguer, molette ou pincement pour zoomer. Survolez un bloc (ou appui long) pour suivre sa chaîne.',
+      diagramHint: 'Cliquez un bloc pour régler son boost, attrapez-le pour le déplacer, glissez le fond pour naviguer, molette ou pincement pour zoomer. Survolez un bloc (ou appui long) pour suivre sa chaîne. Flèches pointillées cyan : sous-produits éjectés par les machines.',
       chainHighlight: 'Chaîne de {name} mise en évidence', chainHighlightReset: 'Vue normale',
       sharePlan: 'Partager ce plan', shareLinkCopied: 'Lien du plan copié !',
       sharedPlanLoaded: 'Plan partagé chargé !', sharedPlanInvalid: 'Ce lien de plan est illisible, le site démarre normalement.',
@@ -102,7 +102,7 @@
       targetRate: 'Débit visé /min pour ce bloc', applyTargetRate: 'Piloter le calcul avec ce débit', drivenBy: 'Calcul piloté par {name} : {rate} /min', drivenHint: 'Tapez un débit sur un bloc (ex. 480 minerais/min) : toute la chaîne se recalcule, produit final inclus.', backToDeposits: 'Revenir aux gisements', assistantTitle: 'Assistant', assistantSubtitle: 'Assistant du site, répond à partir des données du calculateur', assistantPlaceholder: 'Posez une question…', assistantSend: 'Envoyer', assistantClose: 'Fermer l’assistant', assistantWelcome: 'Bonjour ! Je réponds à partir des données du site : recettes, gisements, guide, histoire… Posez une question ou touchez un exemple.',
       selectAllShown: 'Tout cocher les affichées ({n})', deselectAllShown: 'Tout décocher les affichées ({n})', selectAll: 'Tout cocher', deselectAll: 'Tout décocher', confirmUncheckAlt: 'Décocher {n} recettes affichées ? Elles ne seront plus proposées dans le calculateur.', altBulkChecked: '{n} recette(s) cochée(s) !', altBulkUnchecked: '{n} recette(s) décochée(s).', showAllLayers: 'Tout afficher', hideAllLayers: 'Tout masquer', markAllCollected: 'Tout marquer comme collecté', unmarkAllCollected: 'Tout décocher les collectibles', confirmUncheckCollectibles: 'Décocher {n} collectible(s) ? Cette progression sera effacée.', collectiblesBulkDone: 'Collectibles mis à jour !',
       searchAchievement: 'Rechercher un succès…', achSelectAllShown: 'Tout cocher les affichés ({n})', achDeselectAllShown: 'Tout décocher les affichés ({n})', confirmUncheckAch: 'Décocher {n} succès ? Cette progression sera effacée.', achBulkChecked: '{n} succès coché(s) !', achBulkUnchecked: '{n} succès décoché(s).', achExportDone: 'Image des succès téléchargée !', achLegendEarned: 'Obtenus', achLegendMissing: 'Manquants', achShownCount: '{n} affichés',
-      byproduct: 'Sous-produit', extraction: 'Extraction', count: 'Nombre', capacityWarning: 'capacité du transport dépassée'
+      byproduct: 'Sous-produit', byproducts: 'Sous-produits', surplusShort: 'surplus', surplusToDrain: 'Surplus à évacuer', byproductBalance: 'Bilan des sous-produits', byproductProduced: 'produits', byproductReused: 'réutilisés', byproductDrainHint: 'Surplus à évacuer, sinon la machine se bloque en jeu.', extraction: 'Extraction', count: 'Nombre', capacityWarning: 'capacité du transport dépassée'
     },
     en: {
       calculator: 'Calculator', calculatorUpper: 'CALCULATOR', mapBestiary: 'Map & bestiary',
@@ -148,7 +148,7 @@
       pinWarning: '⚠ No e-mail is asked: if you forget your PIN, the account cannot be recovered. Write it down!',
       myPlans: 'My plans', saveCurrentPlan: 'Save current plan', planName: 'Plan name',
       load: 'Load', delete: 'Delete', noSavedPlans: 'No saved plans.',
-      planSaved: 'Plan saved!', planLoaded: 'Plan loaded!', planDeleted: 'Plan deleted.',
+      planSaved: 'Plan saved!', saveThisPlan: 'Save this plan', savePlanLoginHint: 'Sign in (username + PIN or Discord) to save this plan to your account and find it on all your devices. Your current plan will be saved right after signing in.', overwritePlan: 'Overwrite', planOverwritten: 'Plan overwritten with the current plan!', confirmOverwritePlan: 'Overwrite “{name}” with the current plan?', planLoaded: 'Plan loaded!', planDeleted: 'Plan deleted.',
       changePin: 'Change PIN', currentPin: 'Current PIN', newPin: 'New PIN',
       pinChanged: 'PIN changed!', deleteAccount: 'Delete my account',
       deleteAccountConfirm: 'Permanently delete the account and all its data? Enter your PIN to confirm.',
@@ -173,7 +173,7 @@
       altitude: 'altitude', unlockFree: 'Opening: free', unlockPower: 'Opening: power required',
       unlockItems: 'Opening: parts required', guards: 'Guarded by',
       slugBlue: 'Blue Power Slugs', slugYellow: 'Yellow Power Slugs', slugPurple: 'Purple Power Slugs',
-      diagramHint: 'Click a block to set its boost, grab it to move it, drag the background to pan, scroll or pinch to zoom. Hover a block (or long-press) to follow its chain.',
+      diagramHint: 'Click a block to set its boost, grab it to move it, drag the background to pan, scroll or pinch to zoom. Hover a block (or long-press) to follow its chain. Dashed cyan arrows: by-products ejected by machines.',
       chainHighlight: 'Highlighting the chain of {name}', chainHighlightReset: 'Normal view',
       sharePlan: 'Share this plan', shareLinkCopied: 'Plan link copied!',
       sharedPlanLoaded: 'Shared plan loaded!', sharedPlanInvalid: 'This plan link is unreadable; the site starts normally.',
@@ -203,7 +203,7 @@
       targetRate: 'Target rate /min for this block', applyTargetRate: 'Drive the calculation with this rate', drivenBy: 'Calculation driven by {name}: {rate} /min', drivenHint: 'Type a rate on a block (e.g. 480 ore/min): the whole chain recalculates, final product included.', backToDeposits: 'Back to resource nodes', assistantTitle: 'Assistant', assistantSubtitle: 'Site assistant, answers from the calculator data', assistantPlaceholder: 'Ask a question…', assistantSend: 'Send', assistantClose: 'Close the assistant', assistantWelcome: 'Hello! I answer from the site data: recipes, resource nodes, guide, story… Ask a question or tap an example.',
       selectAllShown: 'Check all shown ({n})', deselectAllShown: 'Uncheck all shown ({n})', selectAll: 'Check all', deselectAll: 'Uncheck all', confirmUncheckAlt: 'Uncheck {n} shown recipes? They will no longer be offered in the calculator.', altBulkChecked: '{n} recipe(s) checked!', altBulkUnchecked: '{n} recipe(s) unchecked.', showAllLayers: 'Show all', hideAllLayers: 'Hide all', markAllCollected: 'Mark all as collected', unmarkAllCollected: 'Uncheck all collectibles', confirmUncheckCollectibles: 'Uncheck {n} collectible(s)? This progress will be erased.', collectiblesBulkDone: 'Collectibles updated!',
       searchAchievement: 'Search an achievement…', achSelectAllShown: 'Check all shown ({n})', achDeselectAllShown: 'Uncheck all shown ({n})', confirmUncheckAch: 'Uncheck {n} achievements? This progress will be erased.', achBulkChecked: '{n} achievement(s) checked!', achBulkUnchecked: '{n} achievement(s) unchecked.', achExportDone: 'Achievements image downloaded!', achLegendEarned: 'Earned', achLegendMissing: 'Missing', achShownCount: '{n} shown',
-      byproduct: 'By-product', extraction: 'Extraction', count: 'Count', capacityWarning: 'transport capacity exceeded'
+      byproduct: 'By-product', byproducts: 'By-products', surplusShort: 'surplus', surplusToDrain: 'Surplus to drain', byproductBalance: 'By-product balance', byproductProduced: 'produced', byproductReused: 'reused', byproductDrainHint: 'Drain the surplus, or the machine will stall in game.', extraction: 'Extraction', count: 'Count', capacityWarning: 'transport capacity exceeded'
     },
     es: {
       calculator: 'Calculadora', calculatorUpper: 'CALCULADORA', mapBestiary: 'Mapa y bestiario',
@@ -249,7 +249,7 @@
       pinWarning: '⚠ No se pide correo: si olvidas tu PIN, la cuenta es irrecuperable. ¡Apúntalo!',
       myPlans: 'Mis planes', saveCurrentPlan: 'Guardar el plan actual', planName: 'Nombre del plan',
       load: 'Cargar', delete: 'Eliminar', noSavedPlans: 'Sin planes guardados.',
-      planSaved: '¡Plan guardado!', planLoaded: '¡Plan cargado!', planDeleted: 'Plan eliminado.',
+      planSaved: '¡Plan guardado!', saveThisPlan: 'Guardar este plan', savePlanLoginHint: 'Inicia sesión (usuario + PIN o Discord) para guardar este plan en tu cuenta y encontrarlo en todos tus dispositivos. Tu plan actual se guardará justo después de iniciar sesión.', overwritePlan: 'Sobrescribir', planOverwritten: '¡Plan sobrescrito con el plan actual!', confirmOverwritePlan: '¿Sobrescribir «{name}» con el plan actual?', planLoaded: '¡Plan cargado!', planDeleted: 'Plan eliminado.',
       changePin: 'Cambiar PIN', currentPin: 'PIN actual', newPin: 'PIN nuevo',
       pinChanged: '¡PIN cambiado!', deleteAccount: 'Eliminar mi cuenta',
       deleteAccountConfirm: '¿Eliminar definitivamente la cuenta y todos sus datos? Introduce tu PIN para confirmar.',
@@ -274,7 +274,7 @@
       altitude: 'altitud', unlockFree: 'Apertura: libre', unlockPower: 'Apertura: energía necesaria',
       unlockItems: 'Apertura: piezas necesarias', guards: 'Custodiado por',
       slugBlue: 'Babosas azules', slugYellow: 'Babosas amarillas', slugPurple: 'Babosas moradas',
-      diagramHint: 'Haz clic en un bloque para ajustar su sobrecarga, agárralo para moverlo, arrastra el fondo para navegar, rueda o pellizco para acercar. Pasa el ratón sobre un bloque (o mantén pulsado) para seguir su cadena.',
+      diagramHint: 'Haz clic en un bloque para ajustar su sobrecarga, agárralo para moverlo, arrastra el fondo para navegar, rueda o pellizco para acercar. Pasa el ratón sobre un bloque (o mantén pulsado) para seguir su cadena. Flechas cian discontinuas: subproductos expulsados por las máquinas.',
       chainHighlight: 'Cadena de {name} resaltada', chainHighlightReset: 'Vista normal',
       sharePlan: 'Compartir este plan', shareLinkCopied: '¡Enlace del plan copiado!',
       sharedPlanLoaded: '¡Plan compartido cargado!', sharedPlanInvalid: 'Este enlace de plan no se puede leer; el sitio arranca con normalidad.',
@@ -304,7 +304,7 @@
       targetRate: 'Caudal objetivo /min para este bloque', applyTargetRate: 'Pilotar el cálculo con este caudal', drivenBy: 'Cálculo pilotado por {name}: {rate} /min', drivenHint: 'Escribe un caudal en un bloque (ej. 480 minerales/min): toda la cadena se recalcula.', backToDeposits: 'Volver a los yacimientos', assistantTitle: 'Asistente', assistantSubtitle: 'Asistente del sitio, responde desde los datos de la calculadora', assistantPlaceholder: 'Haz una pregunta…', assistantSend: 'Enviar', assistantClose: 'Cerrar el asistente', assistantWelcome: '¡Hola! Respondo desde los datos del sitio: recetas, yacimientos, guía, historia…',
       selectAllShown: 'Marcar todas las mostradas ({n})', deselectAllShown: 'Desmarcar todas las mostradas ({n})', selectAll: 'Marcar todo', deselectAll: 'Desmarcar todo', confirmUncheckAlt: '¿Desmarcar {n} recetas mostradas? Ya no se ofrecerán en la calculadora.', altBulkChecked: '¡{n} receta(s) marcada(s)!', altBulkUnchecked: '{n} receta(s) desmarcada(s).', showAllLayers: 'Mostrar todo', hideAllLayers: 'Ocultar todo', markAllCollected: 'Marcar todo como recogido', unmarkAllCollected: 'Desmarcar todos los coleccionables', confirmUncheckCollectibles: '¿Desmarcar {n} coleccionable(s)? Este progreso se borrará.', collectiblesBulkDone: '¡Coleccionables actualizados!',
       searchAchievement: 'Buscar un logro…', achSelectAllShown: 'Marcar todos los mostrados ({n})', achDeselectAllShown: 'Desmarcar todos los mostrados ({n})', confirmUncheckAch: '¿Desmarcar {n} logros? Este progreso se borrará.', achBulkChecked: '¡{n} logro(s) marcado(s)!', achBulkUnchecked: '¡{n} logro(s) desmarcado(s)!', achExportDone: '¡Imagen de logros descargada!', achLegendEarned: 'Obtenidos', achLegendMissing: 'Faltan', achShownCount: '{n} mostrados',
-      byproduct: 'Subproducto', extraction: 'Extracción', count: 'Cantidad', capacityWarning: 'capacidad de transporte superada'
+      byproduct: 'Subproducto', byproducts: 'Subproductos', surplusShort: 'excedente', surplusToDrain: 'Excedente a evacuar', byproductBalance: 'Balance de subproductos', byproductProduced: 'producidos', byproductReused: 'reutilizados', byproductDrainHint: 'Evacúa el excedente o la máquina se bloqueará en el juego.', extraction: 'Extracción', count: 'Cantidad', capacityWarning: 'capacidad de transporte superada'
     },
     ar: {
       calculator: 'الحاسبة', calculatorUpper: 'الحاسبة', mapBestiary: 'الخريطة والوحوش',
@@ -350,7 +350,7 @@
       pinWarning: '⚠ لا يُطلب بريد إلكتروني: إذا نسيت رمز PIN فلن يمكن استعادة الحساب. دوّنه جيدًا!',
       myPlans: 'خططي', saveCurrentPlan: 'حفظ الخطة الحالية', planName: 'اسم الخطة',
       load: 'تحميل', delete: 'حذف', noSavedPlans: 'لا توجد خطط محفوظة.',
-      planSaved: 'تم حفظ الخطة!', planLoaded: 'تم تحميل الخطة!', planDeleted: 'تم حذف الخطة.',
+      planSaved: 'تم حفظ الخطة!', saveThisPlan: 'حفظ هذه الخطة', savePlanLoginHint: 'سجّل الدخول (اسم مستخدم + PIN أو Discord) لحفظ هذه الخطة في حسابك والعثور عليها على كل أجهزتك. ستُحفظ خطتك الحالية مباشرة بعد تسجيل الدخول.', overwritePlan: 'استبدال', planOverwritten: 'تم استبدال الخطة بالخطة الحالية!', confirmOverwritePlan: 'استبدال «{name}» بالخطة الحالية؟', planLoaded: 'تم تحميل الخطة!', planDeleted: 'تم حذف الخطة.',
       changePin: 'تغيير PIN', currentPin: 'PIN الحالي', newPin: 'PIN الجديد',
       pinChanged: 'تم تغيير PIN!', deleteAccount: 'حذف حسابي',
       deleteAccountConfirm: 'حذف الحساب وكل بياناته نهائيًا؟ أدخل رمز PIN للتأكيد.',
@@ -375,7 +375,7 @@
       altitude: 'الارتفاع', unlockFree: 'الفتح: حر', unlockPower: 'الفتح: طاقة مطلوبة',
       unlockItems: 'الفتح: قطع مطلوبة', guards: 'يحرسه',
       slugBlue: 'البزاقات الزرقاء', slugYellow: 'البزاقات الصفراء', slugPurple: 'البزاقات البنفسجية',
-      diagramHint: 'انقر كتلة لضبط رفع ترددها، وأمسكها لتحريكها، واسحب الخلفية للتنقل، والعجلة أو القرص للتكبير. مرّر فوق كتلة (أو اضغط مطولاً) لتتبع سلسلتها.',
+      diagramHint: 'انقر كتلة لضبط رفع ترددها، وأمسكها لتحريكها، واسحب الخلفية للتنقل، والعجلة أو القرص للتكبير. مرّر فوق كتلة (أو اضغط مطولاً) لتتبع سلسلتها. الأسهم السماوية المتقطعة: منتجات جانبية تخرجها الآلات.',
       chainHighlight: 'تم تمييز سلسلة {name}', chainHighlightReset: 'العرض العادي',
       sharePlan: 'مشاركة هذه الخطة', shareLinkCopied: 'تم نسخ رابط الخطة!',
       sharedPlanLoaded: 'تم تحميل الخطة المشتركة!', sharedPlanInvalid: 'رابط الخطة هذا غير قابل للقراءة؛ يبدأ الموقع بشكل عادي.',
@@ -405,7 +405,7 @@
       targetRate: 'المعدل المستهدف /دقيقة لهذه الكتلة', applyTargetRate: 'قيادة الحساب بهذا المعدل', drivenBy: 'الحساب تقوده {name}: {rate} /دقيقة', drivenHint: 'اكتب معدلًا على كتلة (مثل 480 خام/دقيقة): تُعاد حسابات السلسلة كلها.', backToDeposits: 'العودة إلى العقد المعدنية', assistantTitle: 'المساعد', assistantSubtitle: 'مساعد الموقع، يجيب من بيانات الحاسبة', assistantPlaceholder: 'اطرح سؤالًا…', assistantSend: 'إرسال', assistantClose: 'إغلاق المساعد', assistantWelcome: 'مرحبًا! أجيب من بيانات الموقع: الوصفات والعقد والدليل والقصة…',
       selectAllShown: 'تحديد كل المعروضة ({n})', deselectAllShown: 'إلغاء تحديد كل المعروضة ({n})', selectAll: 'تحديد الكل', deselectAll: 'إلغاء تحديد الكل', confirmUncheckAlt: 'إلغاء تحديد {n} وصفة معروضة؟ لن تُعرض بعد الآن في الحاسبة.', altBulkChecked: 'تم تحديد {n} وصفة!', altBulkUnchecked: 'تم إلغاء تحديد {n} وصفة.', showAllLayers: 'إظهار الكل', hideAllLayers: 'إخفاء الكل', markAllCollected: 'وضع علامة على الكل كمجموع', unmarkAllCollected: 'إلغاء تحديد كل المقتنيات', confirmUncheckCollectibles: 'إلغاء تحديد {n} من المقتنيات؟ سيُمحى هذا التقدم.', collectiblesBulkDone: 'تم تحديث المقتنيات!',
       searchAchievement: 'ابحث عن إنجاز…', achSelectAllShown: 'تحديد كل المعروضة ({n})', achDeselectAllShown: 'إلغاء تحديد كل المعروضة ({n})', confirmUncheckAch: 'إلغاء تحديد {n} إنجازًا؟ سيُحذف هذا التقدم.', achBulkChecked: 'تم تحديد {n} إنجاز!', achBulkUnchecked: 'تم إلغاء تحديد {n} إنجاز.', achExportDone: 'تم تنزيل صورة الإنجازات!', achLegendEarned: 'المحققة', achLegendMissing: 'الناقصة', achShownCount: '{n} معروضة',
-      byproduct: 'منتج جانبي', extraction: 'الاستخراج', count: 'العدد', capacityWarning: 'تم تجاوز سعة النقل'
+      byproduct: 'منتج جانبي', byproducts: 'المنتجات الجانبية', surplusShort: 'فائض', surplusToDrain: 'فائض يجب تصريفه', byproductBalance: 'ميزان المنتجات الجانبية', byproductProduced: 'المُنتج', byproductReused: 'المُعاد استخدامه', byproductDrainHint: 'صرّف الفائض وإلا ستتوقف الآلة في اللعبة.', extraction: 'الاستخراج', count: 'العدد', capacityWarning: 'تم تجاوز سعة النقل'
     },
     sq: {
       calculator: 'Llogaritësi', calculatorUpper: 'LLOGARITËSI', mapBestiary: 'Harta & bestiari',
@@ -451,7 +451,7 @@
       pinWarning: '⚠ Nuk kërkohet e-mail: nëse harron PIN-in, llogaria nuk rikthehet. Shënoje mirë!',
       myPlans: 'Planet e mia', saveCurrentPlan: 'Ruaj planin aktual', planName: 'Emri i planit',
       load: 'Ngarko', delete: 'Fshi', noSavedPlans: 'Asnjë plan i ruajtur.',
-      planSaved: 'Plani u ruajt!', planLoaded: 'Plani u ngarkua!', planDeleted: 'Plani u fshi.',
+      planSaved: 'Plani u ruajt!', saveThisPlan: 'Ruaj këtë plan', savePlanLoginHint: 'Hyr (emër përdoruesi + PIN ose Discord) për ta ruajtur këtë plan në llogarinë tënde dhe ta gjesh në të gjitha pajisjet. Plani yt aktual do të ruhet menjëherë pas hyrjes.', overwritePlan: 'Mbishkruaj', planOverwritten: 'Plani u mbishkrua me planin aktual!', confirmOverwritePlan: 'Të mbishkruhet «{name}» me planin aktual?', planLoaded: 'Plani u ngarkua!', planDeleted: 'Plani u fshi.',
       changePin: 'Ndrysho PIN-in', currentPin: 'PIN-i aktual', newPin: 'PIN-i i ri',
       pinChanged: 'PIN-i u ndryshua!', deleteAccount: 'Fshi llogarinë time',
       deleteAccountConfirm: 'Të fshihet përfundimisht llogaria dhe të gjitha të dhënat? Shkruaj PIN-in për të konfirmuar.',
@@ -476,7 +476,7 @@
       altitude: 'lartësia', unlockFree: 'Hapja: e lirë', unlockPower: 'Hapja: energji e nevojshme',
       unlockItems: 'Hapja: pjesë të nevojshme', guards: 'Ruhet nga',
       slugBlue: 'Kërmij blu', slugYellow: 'Kërmij të verdhë', slugPurple: 'Kërmij vjollcë',
-      diagramHint: 'Kliko një bllok për mbikarkesën e tij, kape për ta lëvizur, tërhiq sfondin për të lundruar, rrota ose shtrëngimi për të zmadhuar. Rri mbi një bllok (ose shtyp gjatë) për të ndjekur zinxhirin e tij.',
+      diagramHint: 'Kliko një bllok për mbikarkesën e tij, kape për ta lëvizur, tërhiq sfondin për të lundruar, rrota ose shtrëngimi për të zmadhuar. Rri mbi një bllok (ose shtyp gjatë) për të ndjekur zinxhirin e tij. Shigjetat cian me vija: nënprodukte të nxjerra nga makinat.',
       chainHighlight: 'Zinxhiri i {name} i theksuar', chainHighlightReset: 'Pamja normale',
       sharePlan: 'Ndaj këtë plan', shareLinkCopied: 'Lidhja e planit u kopjua!',
       sharedPlanLoaded: 'Plani i ndarë u ngarkua!', sharedPlanInvalid: 'Kjo lidhje plani nuk lexohet; faqja nis normalisht.',
@@ -506,7 +506,7 @@
       targetRate: 'Ritmi i synuar /min për këtë bllok', applyTargetRate: 'Drejto llogaritjen me këtë ritëm', drivenBy: 'Llogaritja drejtohet nga {name}: {rate} /min', drivenHint: 'Shkruaj një ritëm në një bllok (p.sh. 480 mineral/min): gjithë zinxhiri rillogaritet.', backToDeposits: 'Kthehu te nyjet', assistantTitle: 'Asistenti', assistantSubtitle: 'Asistenti i faqes, përgjigjet nga të dhënat e llogaritësit', assistantPlaceholder: 'Bëj një pyetje…', assistantSend: 'Dërgo', assistantClose: 'Mbyll asistentin', assistantWelcome: 'Përshëndetje! Përgjigjem nga të dhënat e faqes: receta, nyje, udhëzues, histori…',
       selectAllShown: 'Shëno të gjitha të shfaqurat ({n})', deselectAllShown: 'Hiq shenjën nga të shfaqurat ({n})', selectAll: 'Shëno të gjitha', deselectAll: 'Hiq të gjitha', confirmUncheckAlt: 'Të hiqet shenja nga {n} receta të shfaqura? Nuk do të ofrohen më në kalkulator.', altBulkChecked: '{n} receta u shënuan!', altBulkUnchecked: 'U hoq shenja nga {n} receta.', showAllLayers: 'Shfaq të gjitha', hideAllLayers: 'Fshih të gjitha', markAllCollected: 'Shëno të gjitha si të mbledhura', unmarkAllCollected: 'Hiq shenjën nga të gjitha koleksionueset', confirmUncheckCollectibles: 'Të hiqet shenja nga {n} koleksionuese? Ky progres do të fshihet.', collectiblesBulkDone: 'Koleksionueset u përditësuan!',
       searchAchievement: 'Kërko një arritje…', achSelectAllShown: 'Shëno të gjitha të shfaqurat ({n})', achDeselectAllShown: 'Hiq shenjën nga të shfaqurat ({n})', confirmUncheckAch: 'Të hiqet shenja nga {n} arritje? Ky progres do të fshihet.', achBulkChecked: '{n} arritje u shënuan!', achBulkUnchecked: 'U hoq shenja nga {n} arritje.', achExportDone: 'Imazhi i arritjeve u shkarkua!', achLegendEarned: 'Të fituara', achLegendMissing: 'Mungojnë', achShownCount: '{n} të shfaqura',
-      byproduct: 'Nënprodukt', extraction: 'Nxjerrja', count: 'Numri', capacityWarning: 'kapaciteti i transportit u tejkalua'
+      byproduct: 'Nënprodukt', byproducts: 'Nënproduktet', surplusShort: 'tepricë', surplusToDrain: 'Tepricë për t’u shkarkuar', byproductBalance: 'Bilanci i nënprodukteve', byproductProduced: 'prodhuar', byproductReused: 'ripërdorur', byproductDrainHint: 'Shkarko tepricën, përndryshe makina bllokohet në lojë.', extraction: 'Nxjerrja', count: 'Numri', capacityWarning: 'kapaciteti i transportit u tejkalua'
     }
   };
 

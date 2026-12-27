@@ -380,6 +380,20 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 .diagram-node-name { fill: var(--text); font-size: 14px; font-weight: 700; }
 .diagram-node-sub { fill: var(--muted); font-size: 12px; }
 .diagram-node-power { fill: #ffd54f; font-size: 11.5px; font-weight: 600; }
+/* Sous-produits : flèches pointillées cyan, sortie surplus, ligne sur le bloc. */
+.diagram-edge.is-byproduct, .diagram-edge.is-byproduct-surplus { stroke: #37d5e8; stroke-dasharray: 7 5; }
+.diagram-arrowhead-by { fill: #37d5e8; }
+.diagram-label.is-byproduct rect, .diagram-label.is-byproduct-surplus rect { stroke: #37d5e8; }
+.diagram-label.is-byproduct text, .diagram-label.is-byproduct-surplus text { fill: #9beef7; }
+.diagram-node.is-surplus rect { fill: rgba(55,213,232,.12); stroke: #37d5e8; stroke-dasharray: 7 4; }
+.diagram-node-byproduct { fill: #37d5e8; font-size: 11.5px; font-weight: 700; }
+.diagram-viewport.has-highlight .diagram-edge.is-byproduct.is-chain,
+.diagram-viewport.has-highlight .diagram-edge.is-byproduct-surplus.is-chain { stroke: #37d5e8; stroke-width: 3.4; }
+.badge-byproduct { background: rgba(55,213,232,.16); color: #9beef7; border: 1px solid rgba(55,213,232,.55); }
+.byproduct-cell { display: flex; flex-direction: column; gap: .25rem; }
+.byproduct-line { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.byproduct-surplus { color: #9beef7; font-weight: 700; }
+.detail-table tr.is-surplus td { background: rgba(55,213,232,.08); }
 .diagram-label-leader { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
 /* Lecture guidée : chaîne d'un bloc en évidence, reste estompé. */
 .diagram-node, .diagram-edge, .diagram-label { transition: opacity .15s ease; }

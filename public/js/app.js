@@ -230,6 +230,7 @@
   var sharedAltIds = {}; /* recettes du plan partagé, même non débloquées ici */
   var assistantInstance = null;
   var user = null, lastResult = null, currentView = 'calc', currentTab = 'schema', achPlatform = 'pc';
+  var pendingPlanSave = false;
   var MAX_PLANS = 8;
 
   /* ===== Réglages avancés sauvegardés + suivi de progression =====
@@ -681,6 +682,18 @@
       var machine = recipe.machineId && MACHINES[recipe.machineId];
       if (machine) node.powerMW += machines * machine.power * Math.pow(machClock / 100, OC_EXP);
       var batchesPerMin = out.amount > 0 ? rate / out.amount : 0;
+      /* Sous-produits éjectés (secours local : pas de compensation, tout
+         part en surplus, fidèle aux chiffres de ce calcul de secours). */
+      recipe.outputs.forEach(function (o) {
+        if (o.itemId === itemId) return;
+        var produced = o.amount * batchesPerMin;
+        if (!(produced > 0)) return;
+        node.byproducts = node.byproducts || [];
+        var entry = node.byproducts.filter(function (b) { return b.item === o.itemId; })[0];
+        if (!entry) { entry = { item: o.itemId, rate: 0, consumed: 0, surplus: 0 }; node.byproducts.push(entry); }
+        entry.rate += produced; entry.surplus += produced;
+        ensure(o.itemId).surplus = (ensure(o.itemId).surplus || 0) + produced;
+      });
       seen[itemId] = true;
       recipe.inputs.forEach(function (inp) {
         var inRate = inp.amount * batchesPerMin;
@@ -700,8 +713,17 @@
     });
     var rawInputs = nodeList.filter(function (n) { return n.isRaw; })
       .map(function (n) { return { itemId: n.itemId, rate: n.rate }; });
+    var byBalance = {};
+    nodeList.forEach(function (n) {
+      (n.byproducts || []).forEach(function (b) {
+        var bal = byBalance[b.item] || (byBalance[b.item] =
+          { item: b.item, produced: 0, consumed: 0, surplus: 0 });
+        bal.produced += b.rate; bal.consumed += b.consumed; bal.surplus += b.surplus;
+      });
+    });
     return {
       nodes: nodeList,
+      byproducts: Object.keys(byBalance).map(function (k) { return byBalance[k]; }),
       edges: Object.keys(edges).map(function (k) { return edges[k]; }),
       totalPowerMW: nodeList.reduce(function (s, n) { return s + (n.powerMW || 0); }, 0),
       totalPowerShards: nodeList.reduce(function (s, n) { return s + (n.powerShards || 0); }, 0),
@@ -1263,6 +1285,7 @@
       hasNodeBoosts: Object.keys(nodeClocks).length > 0,
       onResetBoosts: function () { nodeClocks = {}; closeNodeBoost(); recalc(); },
       onShare: shareCurrentPlan,
+      onSavePlan: savePlanFromDiagram,
       toast: toast,
       exportInfo: {
         plans: (calcMode === 'inverse' && inverseInfo && inverseInfo.ok
@@ -1332,6 +1355,29 @@
       rawCard.appendChild(ul);
     } else rawCard.appendChild(h('span', null, '—'));
     summary.appendChild(rawCard);
+    /* Bilan des sous-produits : produits, réutilisés dans la chaîne, surplus. */
+    var byBalance = (lastResult.byproducts && lastResult.byproducts.length)
+      ? lastResult.byproducts : [];
+    if (byBalance.length) {
+      var byCard = h('div', 'summary-card');
+      byCard.appendChild(h('span', 'summary-label', t('byproductBalance')));
+      var byUl = h('ul', 'raw-list');
+      byBalance.forEach(function (b) {
+        var li = h('li');
+        li.appendChild(iconEl(b.item, 'icon-sm'));
+        var txt = itemName(b.item) + ' : ' + fmt(b.produced) + ' ' + t('perMin') + ' ' +
+          t('byproductProduced') + ', ' + fmt(b.consumed) + ' ' + t('byproductReused');
+        li.appendChild(h('span', null, txt));
+        if (b.surplus > 0.0005)
+          li.appendChild(h('span', 'byproduct-surplus',
+            t('surplusShort') + ' +' + fmt(b.surplus) + ' ' + t('perMin')));
+        byUl.appendChild(li);
+      });
+      byCard.appendChild(byUl);
+      if (byBalance.some(function (b) { return b.surplus > 0.0005; }))
+        byCard.appendChild(h('p', 'hint', t('byproductDrainHint')));
+      summary.appendChild(byCard);
+    }
     wrap.appendChild(summary);
 
     var warnings = (lastResult.warnings || []).filter(Boolean);
@@ -1349,23 +1395,47 @@
     var tableWrap = h('div', 'table-wrap');
     var table = h('table', 'detail-table');
     var thead = h('thead'); var trh = h('tr');
-    [t('step'), t('production'), t('machines'), t('recipe'), t('power')].forEach(function (label) {
+    [t('step'), t('production'), t('byproducts'), t('machines'), t('recipe'), t('power')].forEach(function (label) {
       trh.appendChild(h('th', null, label));
     });
     thead.appendChild(trh); table.appendChild(thead);
     var tbody = h('tbody');
     g.nodes.slice().sort(function (a, b) { return a.depth - b.depth || String(a.name).localeCompare(String(b.name)); })
       .forEach(function (n) {
-        var tr = h('tr', n.isFinal ? 'is-final' : n.isRaw ? 'is-raw' : '');
+        var tr = h('tr', n.isFinal ? 'is-final' : n.isSurplusOnly ? 'is-surplus' : n.isRaw ? 'is-raw' : '');
         var tdItem = h('td');
         tdItem.appendChild(iconEl(n.itemId, 'icon-sm'));
         tdItem.appendChild(h('span', null, ' ' + n.name));
         if (n.isFinal) tdItem.appendChild(h('span', 'badge badge-final', t('finalProduct')));
         if (n.isRaw) tdItem.appendChild(h('span', 'badge badge-raw', t('rawMaterial')));
-        if (n.surplus != null && n.surplus > 0.001)
-          tdItem.appendChild(h('span', 'badge badge-raw', t('byproduct') + ' +' + fmt(n.surplus) + ' ' + t('perMin')));
+        if (n.isSurplusOnly)
+          tdItem.appendChild(h('span', 'badge badge-byproduct', t('surplusToDrain')));
+        else if (n.surplus != null && n.surplus > 0.001)
+          tdItem.appendChild(h('span', 'badge badge-byproduct',
+            t('surplusShort') + ' +' + fmt(n.surplus) + ' ' + t('perMin')));
         tr.appendChild(tdItem);
-        tr.appendChild(h('td', null, n.rate != null ? fmt(n.rate) + ' ' + t('perMin') : '—'));
+        tr.appendChild(h('td', null, n.isSurplusOnly
+          ? '+' + fmt(n.surplus) + ' ' + t('perMin')
+          : n.rate != null ? fmt(n.rate) + ' ' + t('perMin') : '—'));
+        var tdBy = h('td');
+        if (n.byproducts && n.byproducts.length) {
+          var byBox = h('div', 'byproduct-cell');
+          n.byproducts.forEach(function (b) {
+            var line = h('span', 'byproduct-line');
+            line.appendChild(iconEl(b.itemId, 'icon-sm'));
+            line.appendChild(h('span', null,
+              '+ ' + b.name + ' ' + fmt(b.rate) + ' ' + t('perMin')));
+            if (b.consumed > 0.0005)
+              line.appendChild(h('span', 'hint',
+                '(' + fmt(b.consumed) + ' ' + t('byproductReused') + ')'));
+            if (b.surplus > 0.0005)
+              line.appendChild(h('span', 'byproduct-surplus',
+                t('surplusShort') + ' +' + fmt(b.surplus) + ' ' + t('perMin')));
+            byBox.appendChild(line);
+          });
+          tdBy.appendChild(byBox);
+        } else tdBy.textContent = '—';
+        tr.appendChild(tdBy);
         tr.appendChild(h('td', null, n.machines != null && n.machines > 0
           ? window.Diagram.machineLabel(n, diagramCtx())
             + (n.clockPercent != null && n.clockPercent > 100
@@ -1987,6 +2057,34 @@
     var saveBtn = $('#btn-save-shared');
     if (saveBtn) saveBtn.hidden = !user; /* proposé seulement si connecté */
   }
+  function defaultPlanName() {
+    var first = plans.filter(function (pl) { return pl.itemId; })[0];
+    return (first ? itemName(first.itemId) : t('plan')) + ' — ' + new Date().toLocaleDateString();
+  }
+  function savePlanFromDiagram(btn) {
+    var first = plans.filter(function (pl) { return pl.itemId && pl.rate > 0; })[0];
+    if (!first) { toast(t('pickItemHint')); return; }
+    if (!user) {
+      pendingPlanSave = true;
+      try { sessionStorage.setItem('sat-pending-plan-save', '1'); } catch (e) { /* ignore */ }
+      openAccount();
+      return;
+    }
+    if (btn) btn.disabled = true;
+    api('/api/plans', { method: 'POST', body: { name: defaultPlanName(), data: currentPlanData() } })
+      .then(function () { toast(t('planSaved')); })
+      .catch(function (err) { toast(errorText(err)); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+  function maybeSavePendingPlan() {
+    var pending = pendingPlanSave;
+    try { pending = pending || sessionStorage.getItem('sat-pending-plan-save') === '1'; } catch (e) { /* ignore */ }
+    if (!pending || !user) return;
+    pendingPlanSave = false;
+    try { sessionStorage.removeItem('sat-pending-plan-save'); } catch (e) { /* ignore */ }
+    savePlanFromDiagram(null);
+    if (!$('#account-modal').hidden) renderAccount();
+  }
   function saveSharedPlan() {
     if (!user) return;
     var first = plans.filter(function (pl) { return pl.itemId; })[0];
@@ -2192,6 +2290,7 @@
     }
     if (!user) {
       body.appendChild(h('p', 'hint', t('guestMode')));
+      if (pendingPlanSave) body.appendChild(h('p', 'hint save-plan-hint', t('savePlanLoginHint')));
       var username = textInput('text', 'username');
       username.maxLength = 24;
       var pin = pinInput();
@@ -2215,7 +2314,7 @@
           user = (data && data.user) || { username: cred.username };
           return afterLogin();
         }).then(function () {
-          renderAccount(); toast(t('connectedAs', { name: user.username }));
+          renderAccount(); toast(t('connectedAs', { name: user.username })); maybeSavePendingPlan();
         }).catch(function (err) {
           showMsg(errorText(err), true);
         }).then(function () { loginBtn.disabled = registerBtn.disabled = false; });
@@ -2328,6 +2427,16 @@
               closeAccount(); switchView('calc'); toast(t('planLoaded'));
             }
           });
+          var overwriteBtn = h('button', 'btn btn-small btn-ghost', t('overwritePlan'));
+          overwriteBtn.addEventListener('click', function () {
+            if (!window.confirm(t('confirmOverwritePlan', { name: saved.name || '' }))) return;
+            overwriteBtn.disabled = true;
+            api('/api/plans/' + encodeURIComponent(saved.id), {
+              method: 'PUT', body: { data: currentPlanData() }
+            }).then(function () { showMsg(t('planOverwritten')); toast(t('planOverwritten')); loadSavedPlans(); })
+              .catch(function (err) { showMsg(errorText(err), true); })
+              .then(function () { overwriteBtn.disabled = false; });
+          });
           var delBtn = h('button', 'btn btn-small btn-danger', t('delete'));
           delBtn.addEventListener('click', function () {
             if (!window.confirm(t('delete') + ' « ' + (saved.name || '') + ' » ?')) return;
@@ -2335,7 +2444,7 @@
               .then(function () { showMsg(t('planDeleted')); loadSavedPlans(); })
               .catch(function (err) { showMsg(errorText(err), true); });
           });
-          row.appendChild(loadBtn); row.appendChild(delBtn);
+          row.appendChild(loadBtn); row.appendChild(overwriteBtn); row.appendChild(delBtn);
           plansList.appendChild(row);
         });
       }).catch(function (err) {
@@ -3154,7 +3263,7 @@
     api('/api/me').then(function (data) {
       if (data && data.user && data.user.username) {
         user = data.user;
-        return afterLogin();
+        return afterLogin().then(function () { maybeSavePendingPlan(); });
       }
     }).catch(function () { /* invité */ }).then(function () {
       if (!discordParam) return;
