@@ -12,7 +12,7 @@
 const SAT_MACHINES = {
  "smelter": {
   "name": {
-   "fr": "Haut fourneau",
+   "fr": "Fonderie",
    "en": "Smelter",
    "es": "Fundidora",
    "ar": "مصهر",
@@ -23,7 +23,7 @@ const SAT_MACHINES = {
  },
  "foundry": {
   "name": {
-   "fr": "Fonderie",
+   "fr": "Haut fourneau",
    "en": "Foundry",
    "es": "Fundición",
    "ar": "مسبك",

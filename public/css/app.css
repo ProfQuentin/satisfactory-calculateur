@@ -353,7 +353,10 @@ textarea { width: 100%; resize: vertical; word-break: break-all; }
 
 /* Schéma */
 .diagram-toolbar { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; margin-bottom: .5rem; }
-.diagram-toolbar .hint { margin: 0; flex: 1; }
+.diagram-help-btn { padding: .35rem .5rem; line-height: 0; }
+.diagram-help-bubble { margin: 0 0 .5rem; padding: .6rem .8rem; max-width: 62ch;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  color: var(--muted); font-size: .92rem; }
 .diagram-btns { display: inline-flex; gap: .4rem; }
 .diagram-viewport, .map-viewport {
   position: relative; height: min(68vh, 640px); min-height: 340px;

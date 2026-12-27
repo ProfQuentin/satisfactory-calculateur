@@ -84,8 +84,8 @@ test('bloc : exact gardé, « 0,38 × Foreuse Mk.3 (1 à construire) »', () => 
 });
 
 test('bloc : entiers pleins sans parenthèse, partiels exact + à construire', () => {
-  assert.equal(label({ machines: 16, machinesRounded: 16, machineName: 'Haut fourneau' }, ctx),
-    '16 × Haut fourneau');
+  assert.equal(label({ machines: 16, machinesRounded: 16, machineName: 'Fonderie' }, ctx),
+    '16 × Fonderie');
   assert.equal(label({ machines: 3, machineName: 'Constructeur' }, ctx),
     '3 × Constructeur');
   assert.equal(label({ machines: 2.5, machineName: 'Assembleuse' }, ctx),
@@ -115,10 +115,10 @@ test('« à construire » court traduit dans les 5 langues', () => {
   }
 });
 
-test('cache-busting 20261227b', () => {
+test('cache-busting 20261227c', () => {
   const html = read('public/index.html');
-  assert.ok(html.includes("var V = '20261227b'"));
-  assert.ok(html.includes('css/app.css?v=20261227b'));
+  assert.ok(html.includes("var V = '20261227c'"));
+  assert.ok(html.includes('css/app.css?v=20261227c'));
   assert.ok(!html.includes('20261225j'), 'ancienne version abandonnée');
 });
 

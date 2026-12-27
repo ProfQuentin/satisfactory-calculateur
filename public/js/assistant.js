@@ -12,37 +12,42 @@
       calculate: 'Calculer', openGuide: 'Ouvrir le guide', openLore: 'Lire l’histoire',
       openReviews: 'Voir les avis', openProgress: 'Ma progression',
       openAchievements: 'Voir les succès', openAccount: 'Mon compte',
-      unknown: 'Je ne sais pas répondre à ça avec les données du site. Je peux aider sur : les recettes et ingrédients d’un objet, les recettes alternatives, les machines, où trouver une ressource, le guide du site, l’histoire du jeu, la progression et les succès, les avis, le compte et le partage de plans. Pour le reste, contacte Quentin sur Discord : @tintin_001.',
+      unknown: 'Je ne sais pas répondre à ça avec les données du site. Je peux aider sur : les recettes et ingrédients d’un objet, les recettes alternatives, les machines, les chiffres du jeu (convoyeurs, tuyaux, foreuses), où trouver une ressource, le guide du site, l’histoire du jeu, la progression et les succès, les avis, le compte et le partage de plans. Pour le reste, contacte Quentin sur Discord : @tintin_001.',
       suggestions: ['Recette de la plaque de fer renforcée', 'Où trouver du charbon ?',
-        'Comment booster un seul bloc ?', 'C’est quoi un Somersloop ?'] },
+        'Comment booster un seul bloc ?', 'C’est quoi un Somersloop ?',
+        'Un convoyeur Mk.3 transporte combien par minute ?', 'Tuyau Mk.2 : quel débit ?'] },
     en: { openMap: 'Open the map', seeAlt: 'See alternate recipes',
       calculate: 'Calculate', openGuide: 'Open the guide', openLore: 'Read the story',
       openReviews: 'See reviews', openProgress: 'My progress',
       openAchievements: 'See achievements', openAccount: 'My account',
-      unknown: 'I can’t answer that from the site data. I can help with: an item’s recipe and ingredients, alternate recipes, machines, where to find a resource, the site guide, the game story, progress and achievements, reviews, account and plan sharing. For anything else, contact Quentin on Discord: @tintin_001.',
+      unknown: 'I can’t answer that from the site data. I can help with: an item’s recipe and ingredients, alternate recipes, machines, game numbers (belts, pipes, miners), where to find a resource, the site guide, the game story, progress and achievements, reviews, account and plan sharing. For anything else, contact Quentin on Discord: @tintin_001.',
       suggestions: ['Reinforced Iron Plate recipe', 'Where can I find coal?',
-        'How do I boost a single block?', 'What is a Somersloop?'] },
+        'How do I boost a single block?', 'What is a Somersloop?',
+        'How much does a Mk.3 belt carry per minute?', 'Mk.2 pipeline flow rate?'] },
     es: { openMap: 'Abrir el mapa', seeAlt: 'Ver recetas alternativas',
       calculate: 'Calcular', openGuide: 'Abrir la guía', openLore: 'Leer la historia',
       openReviews: 'Ver opiniones', openProgress: 'Mi progreso',
       openAchievements: 'Ver logros', openAccount: 'Mi cuenta',
       unknown: 'No sé responder a eso con los datos del sitio. Puedo ayudar con recetas, máquinas, dónde encontrar un recurso, la guía, la historia, el progreso, los logros, las opiniones y la cuenta. Para lo demás, contacta a Quentin en Discord: @tintin_001.',
       suggestions: ['Receta de la placa de hierro reforzada', '¿Dónde encontrar carbón?',
-        '¿Cómo potenciar un solo bloque?', '¿Qué es un Somersloop?'] },
+        '¿Cómo potenciar un solo bloque?', '¿Qué es un Somersloop?',
+        '¿Cuánto transporta una cinta Mk.3 por minuto?', '¿Caudal de la tubería Mk.2?'] },
     ar: { openMap: 'فتح الخريطة', seeAlt: 'عرض الوصفات البديلة',
       calculate: 'احسب', openGuide: 'فتح الدليل', openLore: 'قراءة القصة',
       openReviews: 'عرض الآراء', openProgress: 'تقدمي',
       openAchievements: 'عرض الإنجازات', openAccount: 'حسابي',
       unknown: 'لا أعرف الإجابة من بيانات الموقع. أستطيع المساعدة في الوصفات والآلات وأماكن الموارد والدليل والقصة والتقدم والإنجازات والآراء والحساب. لغير ذلك، تواصل مع Quentin على Discord: @tintin_001.',
       suggestions: ['وصفة صفيحة الحديد المقواة', 'أين أجد الفحم؟',
-        'كيف أعزز كتلة واحدة؟', 'ما هو Somersloop؟'] },
+        'كيف أعزز كتلة واحدة؟', 'ما هو Somersloop؟',
+        'كم ينقل حزام Mk.3 في الدقيقة؟', 'سرعة أنبوب Mk.2؟'] },
     sq: { openMap: 'Hap hartën', seeAlt: 'Shiko recetat alternative',
       calculate: 'Llogarit', openGuide: 'Hap udhëzuesin', openLore: 'Lexo historinë',
       openReviews: 'Shiko vlerësimet', openProgress: 'Progresi im',
       openAchievements: 'Shiko sukseset', openAccount: 'Llogaria ime',
       unknown: 'Nuk di të përgjigjem nga të dhënat e faqes. Mund të ndihmoj me receta, makina, ku gjendet një burim, udhëzuesin, historinë, progresin, sukseset, vlerësimet dhe llogarinë. Për tjetër, kontakto Quentin në Discord: @tintin_001.',
       suggestions: ['Receta e pllakës së hekurit të përforcuar', 'Ku gjendet qymyri?',
-        'Si të përforcoj një bllok?', 'Çfarë është Somersloop?'] }
+        'Si të përforcoj një bllok?', 'Çfarë është Somersloop?',
+        'Sa transporton një rrip Mk.3 në minutë?', 'Shpejtësia e tubit Mk.2?'] }
   };
 
   function norm(s) {
@@ -216,6 +221,126 @@
       var m = data.machines[id]; return { id: id, name: m.name, powerMW: m.powerMW };
     });
     var machineHit = findNamed(machineList, q);
+
+    /* ===== Chiffres du jeu : convoyeurs, tuyaux, foreuses, pompes,
+       surcadence, Somersloops (valeurs wiki = constantes du moteur) ===== */
+    var BELT = { 1: 60, 2: 120, 3: 270, 4: 480, 5: 780, 6: 1200 };
+    var PIPE = { 1: 300, 2: 600 };
+    var DRILL_RATE = { 1: 60, 2: 120, 3: 240 };
+    var DRILL_MW = { 1: 5, 2: 12, 3: 30 };
+    var mkMatch = /mk\s*([1-6])/.exec(qn);
+    var mk = mkMatch ? parseInt(mkMatch[1], 10) : null;
+    function pick(fr, en, es, ar, sq) {
+      return lang === 'en' ? en : lang === 'es' ? (es || fr) :
+        lang === 'ar' ? (ar || fr) : lang === 'sq' ? (sq || fr) : fr;
+    }
+    function beltLine(n) {
+      return 'Mk.' + n + ' : ' + BELT[n] + pick(' objets/min', ' items/min',
+        ' objetos/min', ' عنصر/دقيقة', ' objekte/min');
+    }
+    if (hasAny(qn, ['convoyeur', 'tapis', 'conveyor', 'belt', 'cinta transportadora', 'rrip transportues', 'حزام'])) {
+      if (mk && BELT[mk]) {
+        return out(pick('Un convoyeur ', 'A ', 'Una cinta ', 'حزام ', 'Një rrip ') +
+          beltLine(mk) + pick('. Tous les paliers : ', '. All tiers: ',
+          '. Todos los niveles: ', '. كل المستويات: ', '. Të gjitha nivelet: ') +
+          [1, 2, 3, 4, 5, 6].map(beltLine).join(' · ') + '.',
+          [act('view', { view: 'calc', labelKey: 'calculate' })], 'numbers-belt');
+      }
+      return out(pick('Débits des convoyeurs : ', 'Conveyor belt rates: ',
+        'Caudales de las cintas: ', 'سرعات الأحزمة: ', 'Shpejtësitë e rripave: ') +
+        [1, 2, 3, 4, 5, 6].map(beltLine).join(' · ') + '.',
+        [act('view', { view: 'calc', labelKey: 'calculate' })], 'numbers-belt');
+    }
+    if (hasAny(qn, ['tuyau', 'pipeline', 'tuberia', 'tubacion', 'أنبوب']) &&
+        (mk || hasAny(qn, ['debit', 'combien', 'capacite', 'transport', 'flow', 'cuanto', 'sa '])) ||
+        (hasAny(qn, ['pipe']) && mk)) {
+      if (mk && PIPE[mk]) {
+        return out(pick('Un tuyau Mk.', 'A Mk.', 'Una tubería Mk.', 'أنبوب Mk.', 'Një tub Mk.') +
+          mk + pick(' transporte ', ' pipeline carries ', ' transporta ', ' ينقل ', ' transporton ') +
+          PIPE[mk] + ' m³/min. ' +
+          pick('Mk.1 : 300 m³/min · Mk.2 : 600 m³/min.',
+               'Mk.1: 300 m³/min · Mk.2: 600 m³/min.',
+               'Mk.1: 300 m³/min · Mk.2: 600 m³/min.',
+               'Mk.1: 300 م³/دقيقة · Mk.2: 600 م³/دقيقة.',
+               'Mk.1: 300 m³/min · Mk.2: 600 m³/min.'),
+          [act('view', { view: 'calc', labelKey: 'calculate' })], 'numbers-pipe');
+      }
+      return out(pick('Débits des tuyaux : Mk.1 : 300 m³/min · Mk.2 : 600 m³/min. Les pompes ajoutent de la hauteur de refoulement, pas du débit.',
+        'Pipeline rates: Mk.1: 300 m³/min · Mk.2: 600 m³/min. Pumps add head lift, not flow.',
+        'Caudales de tuberías: Mk.1: 300 m³/min · Mk.2: 600 m³/min.',
+        'سرعات الأنابيب: Mk.1: 300 م³/دقيقة · Mk.2: 600 م³/دقيقة.',
+        'Shpejtësitë e tubave: Mk.1: 300 m³/min · Mk.2: 600 m³/min.'),
+        [act('view', { view: 'calc', labelKey: 'calculate' })], 'numbers-pipe');
+    }
+    if (hasAny(qn, ['foreuse', 'miner', 'minero', 'minator', 'حفارة']) &&
+        (mk || hasAny(qn, ['debit', 'combien', 'purete', 'pur', 'impur', 'rate', 'cuanto', 'sa ']))) {
+      function drillLine(n) {
+        return pick('Foreuse Mk.', 'Miner Mk.', 'Minero Mk.', 'حفارة Mk.', 'Minator Mk.') + n +
+          ' : ' + (DRILL_RATE[n] / 2) + ' / ' + DRILL_RATE[n] + ' / ' + (DRILL_RATE[n] * 2) +
+          pick(' par min (impur/normal/pur), ', '/min (impure/normal/pure), ',
+            '/min (impuro/normal/puro), ', ' في الدقيقة، ', '/min, ') +
+          DRILL_MW[n] + ' MW';
+      }
+      if (mk && DRILL_RATE[mk]) {
+        return out(drillLine(mk) + '. ' +
+          pick('La pureté multiplie le débit : impur ×0,5, normal ×1, pur ×2.',
+               'Purity multiplies the rate: impure ×0.5, normal ×1, pure ×2.',
+               'La pureza multiplica el caudal: impuro ×0,5, normal ×1, puro ×2.',
+               'النقاء يضاعف السرعة: غير نقي ×0.5، عادي ×1، نقي ×2.',
+               'Pastërtia shumëzon shpejtësinë: ×0,5 / ×1 / ×2.'),
+          [act('view', { view: 'calc', labelKey: 'calculate' })], 'numbers-drill');
+      }
+      return out([1, 2, 3].map(drillLine).join(' · ') + '.',
+        [act('view', { view: 'calc', labelKey: 'calculate' })], 'numbers-drill');
+    }
+    if (hasAny(qn, ['pompe', 'pump', 'bomba', 'pompa', 'مضخة'])) {
+      return out(pick('Pompe de tuyau Mk.1 : 20 m de hauteur de refoulement, 4 MW · Mk.2 : 50 m, 8 MW (elles n’augmentent pas le débit). Pompe à eau : 120 m³/min, 20 MW. Pompe à pétrole : comme une foreuse selon la pureté (60/120/240 m³/min en Mk.1/2/3 sur gisement normal), 40 MW.',
+        'Pipeline Pump Mk.1: 20 m head lift, 4 MW · Mk.2: 50 m, 8 MW (they do not increase flow). Water Extractor: 120 m³/min, 20 MW. Oil Extractor: like a miner by purity (60/120/240 m³/min at Mk.1/2/3 on a normal node), 40 MW.',
+        'Bomba Mk.1: 20 m, 4 MW · Mk.2: 50 m, 8 MW. Extractor de agua: 120 m³/min, 20 MW.',
+        'مضخة Mk.1: 20 م، 4 MW · Mk.2: 50 م، 8 MW. مستخرج الماء: 120 م³/دقيقة، 20 MW.',
+        'Pompë Mk.1: 20 m, 4 MW · Mk.2: 50 m, 8 MW. Nxjerrësi i ujit: 120 m³/min, 20 MW.'),
+        [act('view', { view: 'calc', labelKey: 'calculate' })], 'numbers-pump');
+    }
+    if (hasAny(qn, ['somersloop']) &&
+        hasAny(qn, ['double', 'effet', 'production', 'puissance', 'amplif', 'effect', 'power', 'output'])) {
+      return out(pick('Un Somersloop amplifie la production : emplacements pleins = production ×2 pour les mêmes ingrédients, mais puissance ×4. Emplacements : 1 (Constructeur, Fonderie), 2 (Assembleuse, Haut fourneau, Raffinerie, Convertisseur), 4 (Façonneuse, Mélangeur, Accélérateur de particules, Encodeur quantique). 106 sur la carte.',
+        'A Somersloop amplifies production: full slots = ×2 output for the same ingredients, but ×4 power. Slots: 1 (Constructor, Smelter), 2 (Assembler, Foundry, Refinery, Converter), 4 (Manufacturer, Blender, Particle Accelerator, Quantum Encoder). 106 on the map.',
+        'Un Somersloop duplica la producción (×2) con potencia ×4. Hay 106 en el mapa.',
+        'Somersloop يضاعف الإنتاج ×2 مع طاقة ×4. يوجد 106 على الخريطة.',
+        'Somersloop dyfishon prodhimin ×2 me fuqi ×4. Ka 106 në hartë.'),
+        [act('view', { view: 'map', labelKey: 'openMap' })], 'numbers-somersloop');
+    }
+    if (hasAny(qn, ['limace', 'power slug', 'slug', 'babosa']) &&
+        hasAny(qn, ['eclat', 'shard', 'combien', 'donne', 'how many', 'cuanto'])) {
+      return out(pick('Limaces de puissance : bleue = 1 éclat de puissance, jaune = 2, violette = 5. Chaque éclat permet +50 % de surcadence sur une machine (max 3 éclats, 250 %).',
+        'Power Slugs: blue = 1 Power Shard, yellow = 2, purple = 5. Each shard allows +50% overclock on a machine (max 3 shards, 250%).',
+        'Babosas: azul = 1 fragmento, amarilla = 2, violeta = 5. Cada fragmento: +50 % de sobrecarga (máx. 250 %).',
+        'البزاقات: الزرقاء = 1 شظية، الصفراء = 2، البنفسجية = 5. كل شظية +50٪ (الحد 250٪).',
+        'Kërmijtë: blu = 1 copëz, e verdhë = 2, vjollcë = 5. Çdo copëz +50% (maks. 250%).'),
+        [act('view', { view: 'map', labelKey: 'openMap' })], 'numbers-slug');
+    }
+    if (hasAny(qn, ['eclat', 'power shard']) ||
+        (hasAny(qn, ['surcadence', 'overclock']) &&
+         hasAny(qn, ['combien', 'seuil', 'max', 'pourcent', 'how', 'cuanto']))) {
+      return out(pick('Surcadence : 100 % = normal. 1 éclat de puissance = jusqu’à 150 %, 2 éclats = 200 %, 3 éclats = 250 % maximum. La production suit le pourcentage, mais la consommation électrique grimpe plus vite (puissance ^1,321928).',
+        'Overclocking: 100% = normal. 1 Power Shard = up to 150%, 2 shards = 200%, 3 shards = 250% maximum. Output follows the percentage, but power draw climbs faster (power ^1.321928).',
+        'Sobrecarga: 1 fragmento = 150 %, 2 = 200 %, 3 = 250 % máximo.',
+        'رفع التردد: شظية = 150٪، شظيتان = 200٪، 3 = 250٪ كحد أقصى.',
+        'Mbikarkesa: 1 copëz = 150%, 2 = 200%, 3 = 250% maksimum.'),
+        [act('view', { view: 'calc', labelKey: 'calculate' })], 'numbers-overclock');
+    }
+    if (hasAny(qn, ['puissance des machines', 'consommation des machines', 'machine power', 'power of machines'])) {
+      var mainMachines = ['smelter', 'foundry', 'constructor', 'assembler', 'manufacturer',
+        'refinery', 'blender', 'packager'];
+      var lines = mainMachines.filter(function (id) {
+        return data.machines && data.machines[id];
+      }).map(function (id) {
+        return nameOf(data.machines[id], lang) + ' : ' +
+          fmt(data.machines[id].powerMW || 0, lang) + ' MW';
+      });
+      if (lines.length) return out(lines.join(' · ') + '.',
+        [act('view', { view: 'calc', labelKey: 'calculate' })], 'numbers-machines');
+    }
 
     /* Collectibles / artefacts */
     var collectibleKeys = [

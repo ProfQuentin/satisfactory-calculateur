@@ -1,6 +1,7 @@
 // Noms machines FR officiels + sauvegarde de plan visible (27/12) :
-// Smelter = « Haut fourneau », Foundry = « Fonderie » (localisation FR
-// du jeu, croisée SCIM/satisfactorycalculator) : pas d'inversion.
+// Smelter = « Fonderie », Foundry = « Haut fourneau » : inversion
+// demandée explicitement par Quentin (27/12), contre la localisation
+// officielle du jeu qui dit l'inverse. Identifiants inchangés.
 // Bouton « Sauvegarder ce plan » dans la barre du schéma, connexion
 // guidée si invité, sauvegarde auto après connexion, écraser un plan.
 // Lancer : node tests/plans-sauvegarde.test.mjs — aucun réseau.
@@ -25,10 +26,10 @@ vm.createContext(sb);
 vm.runInContext(read('public/js/i18n.js'), sb);
 vm.runInContext(read('public/js/data-recipes.js') + ';globalThis.SAT_MACHINES = SAT_MACHINES;', sb);
 
-test('machines FR : noms officiels du jeu, aucune inversion', () => {
+test('machines FR : Fonderie/Haut fourneau inversés à la demande de Quentin', () => {
   const M = sb.SAT_MACHINES;
   const expected = {
-    smelter: 'Haut fourneau', foundry: 'Fonderie', constructor: 'Constructeur',
+    smelter: 'Fonderie', foundry: 'Haut fourneau', constructor: 'Constructeur',
     assembler: 'Assembleuse', manufacturer: 'Façonneuse', refinery: 'Raffinerie',
     blender: 'Mélangeur', packager: 'Conditionneur',
     'particle-accelerator': 'Accélérateur de particules',
@@ -77,8 +78,8 @@ test('parcours : invité guidé, sauvegarde après connexion, écraser', () => {
 test('guide FR/EN et cache-busting à jour', () => {
   assert.ok(guide.includes('Sauvegarder ce plan'), 'guide FR');
   assert.ok(guide.includes('Save this plan'), 'guide EN');
-  assert.ok(html.includes("var V = '20261227b'"), 'version chargeur');
-  assert.ok(html.includes('css/app.css?v=20261227b'), 'version CSS');
+  assert.ok(html.includes("var V = '20261227c'"), 'version chargeur');
+  assert.ok(html.includes('css/app.css?v=20261227c'), 'version CSS');
   assert.ok(html.includes("i18n.t('saveThisPlan')"), 'sentinelle anti-mélange');
 });
 

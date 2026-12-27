@@ -300,7 +300,7 @@ test('assistant : question inconnue = aveu honnête + Discord', () => {
 
 test('assistant : suggestions dans les 5 langues', () => {
   for (const lang of ['fr', 'en', 'es', 'ar', 'sq']) {
-    assert.equal(ASSISTANT.LABELS[lang].suggestions.length, 4, lang);
+    assert.equal(ASSISTANT.LABELS[lang].suggestions.length, 6, lang);
     assert.ok(ASSISTANT.LABELS[lang].unknown.includes('@tintin_001'), lang);
   }
 });

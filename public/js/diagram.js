@@ -630,9 +630,24 @@
 
     var toolbar = document.createElement('div');
     toolbar.className = 'diagram-toolbar';
-    var hint = document.createElement('span');
-    hint.className = 'hint'; hint.textContent = ctx.t('diagramHint');
-    toolbar.appendChild(hint);
+    /* Aide du schéma : icône info discrète, bulle fermée par défaut
+       (le gros texte permanent prenait toute la hauteur, demande Quentin). */
+    var helpBtn = document.createElement('button');
+    helpBtn.className = 'btn btn-small btn-ghost diagram-help-btn';
+    helpBtn.type = 'button';
+    helpBtn.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r="0.6" fill="currentColor"/></svg>';
+    helpBtn.title = ctx.t('diagramHelp');
+    helpBtn.setAttribute('aria-label', ctx.t('diagramHelp'));
+    helpBtn.setAttribute('aria-expanded', 'false');
+    var helpBubble = document.createElement('p');
+    helpBubble.className = 'diagram-help-bubble';
+    helpBubble.textContent = ctx.t('diagramHint');
+    helpBubble.hidden = true;
+    helpBtn.addEventListener('click', function () {
+      helpBubble.hidden = !helpBubble.hidden;
+      helpBtn.setAttribute('aria-expanded', helpBubble.hidden ? 'false' : 'true');
+    });
+    toolbar.appendChild(helpBtn);
     var chainLegendEl = document.createElement('span');
     chainLegendEl.className = 'diagram-chain-legend';
     chainLegendEl.style.display = 'none';
@@ -723,6 +738,7 @@
     }
     toolbar.appendChild(btns);
     container.appendChild(toolbar);
+    container.appendChild(helpBubble);
 
     var viewport = document.createElement('div');
     viewport.className = 'diagram-viewport';
@@ -1001,7 +1017,7 @@
       var subY = wrapped.lines.length > 1 ? 58 : 50;
       /* Lisibilité : le débit seul sur sa ligne (avec le rôle du bloc),
          puis le nombre de machines COLLÉ au nom de la machine, puissance
-         ensuite : « 480 /min » / « 16 × Haut fourneau · 64 MW » (arrondi supérieur +
+         ensuite : « 480 /min » / « 16 × Fonderie · 64 MW » (arrondi supérieur +
          nombre à construire si différent : « 0,38 × Foreuse Mk.3 (1 à construire) »). */
       var sub = [];
       if (n.isSurplusOnly) {

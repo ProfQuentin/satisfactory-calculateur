@@ -175,7 +175,7 @@ test('détail + i18n 5 langues + cache-busting', () => {
       assert.notEqual(I18N.t(k), k, `${lang}.${k} traduit`);
   }
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes("var V = '20261227b'") && html.includes("i18n.t('surplusToDrain')"),
+  assert.ok(html.includes("var V = '20261227c'") && html.includes("i18n.t('surplusToDrain')"),
     'cache-busting + sentinelle');
 });
 
